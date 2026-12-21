@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}编辑分类{% endblock %}
+{% block body %}
+<h2 class="page-title">编辑分类 {{ cat.category_code }}</h2>
+<div class="sub"><a href="{{ url_for('catalog_categories') }}">← 返回分类列表</a></div>
+
+<div class="card" style="max-width:620px;">
+  <div class="kv" style="margin-bottom:14px;">
+    <div class="k">分类号</div><div class="mono">{{ cat.category_code }}（主键标识，不可修改）</div>
+    <div class="k">当前层级</div><div>第 {{ cat.cls_level }} 级</div>
+    <div class="k">关联数据</div><div>{{ cat.title_cnt }} 种书目 · {{ cat.total_copies }} 册馆藏</div>
+  </div>
+  <form method="post">
+    <div class="form-row"><label>分类名称<span style="color:#cf222e">*</span></label>
+      <input type="text" name="name" value="{{ cat.category_name }}" required></div>
+    <div class="form-row"><label>上级分类</label>
+      <select name="parent">
+        <option value="">（无上级，作为一级大类）</option>
+        {% for p in parents %}<option value="{{ p.category_code }}" {% if cat.parent_code == p.category_code %}selected{% endif %}>{{ '　' * p.depth }}{{ p.category_code }} {{ p.category_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row"><label>类目说明</label>
+      <input type="text" name="description" value="{{ cat.description or '' }}" style="width:100%;max-width:420px"></div>
+    <button class="btn btn-primary" type="submit">保存修改</button>
+    <a class="btn" href="{{ url_for('catalog_categories') }}">取消</a>
+  </form>
+  <div class="muted" style="margin-top:8px;">上级分类不能选择自身或自身的下级；被下级分类、书目或借阅规则引用的分类不能删除。</div>
+</div>
+
+{% if 'catalog:manage' in g.perms %}
+<div class="card" style="max-width:620px;">
+  <h3>删除分类</h3>
+  <form method="post" action="{{ url_for('catalog_category_delete', code=cat.category_code) }}" onsubmit="return confirm('确认删除分类 {{ cat.category_code }}？此操作不可恢复。');">
+    <button class="btn btn-danger" type="submit">删除分类 {{ cat.category_code }}</button>
+    <span class="muted">仅当没有下级分类、书目、借阅规则与借阅历史引用时才允许删除</span>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

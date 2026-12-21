@@ -37,6 +37,22 @@
   {% endif %}
   {% endif %}
 
+  {% if 'book:view' in g.perms %}
+  <div class="nav-group">编目 · 馆藏</div>
+  <a class="nav {% if ep == 'catalog_search' %}active{% endif %}" href="{{ url_for('catalog_search') }}">馆藏检索</a>
+  {% if 'book:manage' in g.perms or 'catalog:manage' in g.perms or 'stock:manage' in g.perms %}
+  <a class="nav {% if ep in ('catalog_books','catalog_book_detail','catalog_book_new','catalog_book_edit') %}active{% endif %}" href="{{ url_for('catalog_books') }}">书目管理</a>
+  <a class="nav {% if ep in ('catalog_copies','catalog_copy_detail') %}active{% endif %}" href="{{ url_for('catalog_copies') }}">馆藏单册</a>
+  {% endif %}
+  {% if 'catalog:manage' in g.perms %}
+  <a class="nav {% if ep in ('catalog_categories','catalog_category_edit') %}active{% endif %}" href="{{ url_for('catalog_categories') }}">中图法分类</a>
+  {% endif %}
+  {% if 'stock:manage' in g.perms %}
+  <a class="nav {% if ep == 'catalog_areas' %}active{% endif %}" href="{{ url_for('catalog_areas') }}">分区与书架</a>
+  <a class="nav {% if ep == 'catalog_reservations' %}active{% endif %}" href="{{ url_for('catalog_reservations') }}">预约到书通知</a>
+  {% endif %}
+  {% endif %}
+
   {% if 'rule:view' in g.perms or 'tag:manage' in g.perms or 'profile:view' in g.perms %}
   <div class="nav-group">规则 · 画像</div>
   {% if 'rule:view' in g.perms %}
@@ -54,6 +70,13 @@
   {% if 'report:view' in g.perms %}
   <div class="nav-group">统计报表</div>
   <a class="nav {% if ep == 'circulation_report' %}active{% endif %}" href="{{ url_for('circulation_report') }}">月度借阅趋势</a>
+  <a class="nav {% if ep == 'catalog_report' %}active{% endif %}" href="{{ url_for('catalog_report') }}">馆藏统计与流通率</a>
+  <a class="nav {% if ep == 'reading_report' %}active{% endif %}" href="{{ url_for('reading_report') }}">借阅排行与推荐</a>
+  {% endif %}
+
+  {% if 'log:view' in g.perms %}
+  <div class="nav-group">系统审计</div>
+  <a class="nav {% if ep == 'oplog' %}active{% endif %}" href="{{ url_for('oplog') }}">操作日志</a>
   {% endif %}
 
   <div class="nav-group">账号</div>

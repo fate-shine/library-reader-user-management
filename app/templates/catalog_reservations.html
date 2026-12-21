@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}预约到书通知{% endblock %}
+{% block body %}
+{% set rv_name = {'WAITING': '排队中', 'NOTIFIED': '已通知待取', 'PICKED': '已取书', 'EXPIRED': '超期失效', 'CANCELLED': '已取消'} %}
+{% set rv_cls = {'WAITING': 'b-orange', 'NOTIFIED': 'b-blue', 'PICKED': 'b-green', 'EXPIRED': 'b-gray', 'CANCELLED': 'b-gray'} %}
+<h2 class="page-title">预约到书通知</h2>
+<div class="sub">按预约先后（priority 小者优先）分配在架副本：一旦某书目有在架可分配单册，系统按队列顺序为“正常”读者保留该册并生成到书通知（保留期取借阅规则 reserve_keep_days）。同一读者同一书目仅允许一条有效预约。</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>登记预约</h3>
+    <form method="post" action="{{ url_for('catalog_reservation_add') }}" class="filter">
+      <select name="reader_id" required style="max-width:170px">
+        <option value="">选择读者</option>
+        {% for r in readers %}<option value="{{ r.reader_id }}">{{ r.reader_id }} {{ r.reader_name }}</option>{% endfor %}
+      </select>
+      <select name="isbn" required style="max-width:260px">
+        <option value="">选择书目</option>
+        {% for b in books %}<option value="{{ b.isbn }}">{{ b.title }}（{{ b.isbn }}）</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary" type="submit">提交预约</button>
+    </form>
+    <p class="muted" style="margin:4px 0 0">提交时校验：读者状态正常、未达最大预约数 max_reserve、该读者对该书目没有有效预约；优先级自动取该书目当前最大 priority + 1。</p>
+  </div>
+  <div class="card">
+    <h3>按预约数量排序发书</h3>
+    <p class="muted" style="margin:0 0 8px">下列书目仍有排队中的预约，按“可通知人数 → 预约总数”降序排列；点击“发送到书通知”即按队列顺序为可通知读者分配在架副本。</p>
+    <div style="padding:0; overflow:auto; max-height:220px">
+    <table class="tbl">
+      <tr><th>书目</th><th>预约数</th><th>已通知</th><th>在架可分配</th><th>操作</th></tr>
+      {% for n in notify_list %}
+      <tr>
+        <td><a href="{{ url_for('catalog_book_detail', isbn=n.isbn) }}">{{ n.title }}</a> <span class="muted mono">{{ n.isbn }}</span></td>
+        <td>{{ n.waiting }}</td>
+        <td>{{ n.notified }}</td>
+        <td>{{ n.on_shelf }}</td>
+        <td class="act">
+          <form class="inline-form" method="post" action="{{ url_for('catalog_reservation_notify') }}">
+            <input type="hidden" name="isbn" value="{{ n.isbn }}">
+            <button class="btn btn-sm btn-primary" type="submit" {% if not n.can_notify or not n.on_shelf %}disabled title="没有可通知的读者或在架副本"{% endif %}>发送到书通知</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">当前没有排队中的预约</td></tr>
+      {% endfor %}
+    </table>
+    </div>
+  </div>
+</div>
+
+<form class="filter" method="get" action="{{ url_for('catalog_reservations') }}">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="题名 / ISBN / 读者 / 分配条码" style="width:220px">
+  <select name="category" style="width:220px">
+    <option value="">全部分类（含下级）</option>
+    {% for c in cats %}<option value="{{ c.category_code }}" {% if cat == c.category_code %}selected{% endif %}>{{ '　' * c.depth }}{{ c.category_code }} {{ c.category_name }}</option>{% endfor %}
+  </select>
+  <select name="status">
+    <option value="">全部状态</option>
+    {% for k, v in rv_name.items() %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" type="submit">查询</button>
+  <a class="btn" href="{{ url_for('catalog_reservations') }}">重置</a>
+</form>
+
+<div class="card" style="padding:0; overflow:auto">
+<table class="tbl">
+  <tr><th>预约号</th><th>优先级</th><th>读者</th><th>书目</th><th>分类</th><th>申请日期</th><th>状态</th><th>分配条码</th><th>分配架位</th><th>通知日期</th><th>取书截止</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.reserve_id }}</td>
+    <td>{{ r.priority }}</td>
+    <td>{{ r.reader_name }} <span class="muted">({{ r.reader_id }})</span></td>
+    <td><a href="{{ url_for('catalog_book_detail', isbn=r.isbn) }}">{{ r.title }}</a></td>
+    <td><span class="badge b-blue">{{ r.category_code }}</span> <span class="muted">{{ r.category_name }}</span></td>
+    <td>{{ r.apply_date.strftime('%Y-%m-%d') if r.apply_date and r.apply_date.strftime is defined else r.apply_date }}</td>
+    <td><span class="badge {{ rv_cls.get(r.status, 'b-gray') }}">{{ rv_name.get(r.status, r.status) }}</span></td>
+    <td class="mono">{% if r.barcode %}<a href="{{ url_for('catalog_copy_detail', barcode=r.barcode) }}">{{ r.barcode }}</a>{% else %}-{% endif %}</td>
+    <td class="mono">{{ r.shelf_code or '-' }}</td>
+    <td>{{ r.notify_date.strftime('%Y-%m-%d') if r.notify_date and r.notify_date.strftime is defined else (r.notify_date or '-') }}</td>
+    <td>{{ r.due_date.strftime('%Y-%m-%d') if r.due_date and r.due_date.strftime is defined else (r.due_date or '-') }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="11" class="muted">没有符合条件的预约记录</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="pager">共 {{ rows|length }} 条预约。通知生成后对应单册状态变为“预约保留”，须在取书截止日前到馆办理借阅；其余读者保持排队。</div>
+{% endblock %}

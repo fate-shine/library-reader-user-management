@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}书目管理{% endblock %}
+{% block body %}
+<h2 class="page-title">书目管理</h2>
+<div class="sub">一种 ISBN 一条书目，一种书目可对应多册馆藏单册；书目定价是损坏/丢失赔偿的计算基准。</div>
+
+<form class="filter" method="get" action="{{ url_for('catalog_books') }}">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="题名 / 作者 / ISBN / 出版社" style="width:240px">
+  <select name="category" style="width:260px">
+    <option value="">全部分类（含下级）</option>
+    {% for c in cats %}<option value="{{ c.category_code }}" {% if cat == c.category_code %}selected{% endif %}>{{ '　' * c.depth }}{{ c.category_code }} {{ c.category_name }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" type="submit">查询</button>
+  <a class="btn" href="{{ url_for('catalog_books') }}">重置</a>
+  <span style="flex:1"></span>
+  {% if 'book:manage' in g.perms %}
+  <a class="btn btn-primary" href="{{ url_for('catalog_book_new') }}">+ 新增书目</a>
+  {% endif %}
+</form>
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>ISBN</th><th>题名</th><th>作者</th><th>出版社 · 出版日期</th><th>分类</th><th>定价</th><th>馆藏（总 / 在架 / 借出）</th><th>在架架位</th><th>操作</th></tr>
+  {% for b in rows %}
+  <tr>
+    <td class="mono">{{ b.isbn }}</td>
+    <td><a href="{{ url_for('catalog_book_detail', isbn=b.isbn) }}"><b>{{ b.title }}</b></a></td>
+    <td>{{ b.author or '-' }}</td>
+    <td>{{ b.publisher or '-' }}<span class="muted"> · {{ b.pub_date or '-' }}</span></td>
+    <td><span class="badge b-blue">{{ b.category_code }}</span> <span class="muted">{{ b.category_name }}</span></td>
+    <td>{% if b.price is not none %}¥ {{ '%.2f'|format(b.price) }}{% else %}-{% endif %}</td>
+    <td>{{ b.total_copies }} / <b style="color:#1a7f37">{{ b.available_copies }}</b> / {{ b.borrowed_copies }}{% if b.reserved_copies %} <span class="muted">（保留 {{ b.reserved_copies }}）</span>{% endif %}</td>
+    <td class="mono muted">{{ b.shelf_codes or '-' }}</td>
+    <td class="act">
+      <a class="btn btn-sm" href="{{ url_for('catalog_book_detail', isbn=b.isbn) }}">详情</a>
+      {% if 'book:manage' in g.perms %}<a class="btn btn-sm" href="{{ url_for('catalog_book_edit', isbn=b.isbn) }}">编辑</a>{% endif %}
+      {% if 'catalog:manage' in g.perms %}<a class="btn btn-sm" href="{{ url_for('catalog_book_detail', isbn=b.isbn) }}#add-copy">登记馆藏</a>{% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9" class="muted">没有符合条件的书目</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="pager">共 {{ rows|length }} 种书目</div>
+{% endblock %}
