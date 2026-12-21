@@ -8,7 +8,7 @@ import os
 from datetime import date, datetime
 
 import pymysql
-from flask import (Flask, abort, flash, g, redirect, render_template,
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -148,11 +148,12 @@ def load_login_user():
             g.user = u
             g.roles = q("""SELECT r.role_id, r.role_code, r.role_name
                              FROM sys_user_role ur JOIN sys_role r ON r.role_id = ur.role_id
-                            WHERE ur.user_id = %s""", (uid,))
+                            WHERE ur.user_id = %s AND r.status = 1""", (uid,))
             g.perms = [x["perm_code"] for x in q("""
                 SELECT DISTINCT p.perm_code
                   FROM sys_user_role ur
                   JOIN sys_role_permission rp ON rp.role_id = ur.role_id
+                  JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
                   JOIN sys_permission p ON p.perm_id = rp.perm_id
                  WHERE ur.user_id = %s AND p.status = 1""", (uid,))]
 
@@ -1142,6 +1143,22 @@ def catalog_book_new():
     return render_template("catalog_book_form.html", mode="new", book=None, cats=cats)
 
 
+@app.route("/catalog/isbn-lookup")
+@perm_required("book:manage")
+def catalog_isbn_lookup():
+    isbn = normalize_isbn(request.args.get("isbn", ""))
+    if not isbn13_valid(isbn):
+        return jsonify(error="ISBN 校验失败，请输入有效的 13 位 ISBN"), 400
+    book = one("""SELECT isbn,title,author,publisher,pub_date,category_code,price,summary
+                    FROM book_title WHERE isbn=%s""", (isbn,))
+    if not book:
+        return jsonify(error="本地书目库未找到，请手动录入"), 404
+    result = dict(book)
+    result["pub_date"] = book["pub_date"].isoformat() if book["pub_date"] else ""
+    result["price"] = str(book["price"]) if book["price"] is not None else ""
+    return jsonify(result)
+
+
 @app.route("/catalog/books/<isbn>/edit", methods=["GET", "POST"])
 @perm_required("book:manage")
 def catalog_book_edit(isbn):
@@ -1241,6 +1258,13 @@ def catalog_copy_detail(barcode):
 def catalog_copy_confirm(barcode):
     run_proc("sp_copy_confirm_storage", (barcode, g.user["user_id"]), ("msg",))
     return redirect(request.referrer or url_for("catalog_copies"))
+
+
+@app.route("/catalog/copies/<barcode>/repair-complete", methods=["POST"])
+@perm_required("stock:manage")
+def catalog_copy_repair_complete(barcode):
+    run_proc("sp_copy_repair_complete", (barcode, g.user["user_id"]), ("msg",))
+    return redirect(url_for("catalog_copies"))
 
 
 @app.route("/catalog/copies/<barcode>/put-on", methods=["POST"])
@@ -1390,6 +1414,17 @@ def catalog_search():
     kw = request.args.get("kw", "").strip()
     cat = request.args.get("category", "").strip()
     only_avail = request.args.get("available") == "1"
+    sort = request.args.get("sort", "title")
+    sort_options = {"title": "b.title ASC, b.isbn ASC",
+                    "newest": "b.pub_date DESC, b.isbn ASC",
+                    "available": "b.available_copies DESC, b.isbn ASC"}
+    try:
+        page = int(request.args.get("page", "1"))
+    except ValueError:
+        abort(400, "页码无效")
+    if page < 1 or page > 100000 or sort not in sort_options:
+        abort(400, "页码或排序方式无效")
+    page_size = 20
     cats = _all_categories()
     sql = "SELECT b.* FROM v_book_catalog b WHERE 1=1"
     args = []
@@ -1404,8 +1439,10 @@ def catalog_search():
         args += codes
     if only_avail:
         sql += " AND b.available_copies > 0"
-    sql += " ORDER BY b.category_code, b.title LIMIT 100"
-    books = q(sql, args)
+    count_row = one("SELECT COUNT(*) AS total FROM (" + sql + ") matched", args)
+    total = count_row["total"]
+    sql += " ORDER BY " + sort_options[sort] + " LIMIT %s OFFSET %s"
+    books = q(sql, args + [page_size, (page - 1) * page_size])
     copies_by_isbn = {}
     if books:
         isbns = [b["isbn"] for b in books]
@@ -1413,7 +1450,8 @@ def catalog_search():
         for cp in q("SELECT * FROM v_book_copy_detail WHERE isbn IN (%s) ORDER BY barcode" % ph, isbns):
             copies_by_isbn.setdefault(cp["isbn"], []).append(cp)
     return render_template("catalog_search.html", books=books, copies_by_isbn=copies_by_isbn,
-                           cats=cats, kw=kw, cat=cat, only_avail=only_avail)
+                           cats=cats, kw=kw, cat=cat, only_avail=only_avail,
+                           page=page, page_size=page_size, total=total, sort=sort)
 
 
 # --------------------------------------------------------------------------

@@ -8,6 +8,7 @@
   <form method="post">
     <div class="form-row"><label>ISBN（13 位，可含连接符）<span style="color:#cf222e">*</span></label>
       <input type="text" name="isbn" value="{{ book.isbn if book else '' }}" {% if mode == 'edit' %}readonly{% else %}required{% endif %} placeholder="例如 978-7-04-000110-5">
+      {% if mode == 'new' %}<button type="button" class="btn btn-sm" id="lookup-isbn">本地 ISBN 查询</button><span class="muted" id="lookup-status" role="status"></span>{% endif %}
       <div class="muted">保存时由存储过程 fn_normalize_isbn 规范化并校验校验位（fn_isbn13_valid）；同一 ISBN 再次保存视为修改已有书目。</div>
     </div>
     <div class="form-row"><label>题名<span style="color:#cf222e">*</span></label>
@@ -32,4 +33,22 @@
     <a class="btn" href="{{ url_for('catalog_books') }}">取消</a>
   </form>
 </div>
+{% if mode == 'new' %}
+<script>
+document.getElementById('lookup-isbn').addEventListener('click', async function () {
+  const form = this.form, status = document.getElementById('lookup-status');
+  status.textContent = '正在查询本地书目…';
+  try {
+    const response = await fetch({{ url_for('catalog_isbn_lookup')|tojson }} + '?isbn=' + encodeURIComponent(form.elements.isbn.value));
+    const data = await response.json();
+    if (!response.ok) { status.textContent = data.error || '查询失败'; return; }
+    if (!confirm('已找到本地书目，是否用查询结果填充表单？')) { status.textContent = '已保留当前输入'; return; }
+    for (const name of ['isbn', 'title', 'author', 'publisher', 'pub_date', 'category_code', 'price', 'summary']) {
+      if (form.elements[name]) form.elements[name].value = data[name] == null ? '' : data[name];
+    }
+    status.textContent = '已填充，请核对后保存';
+  } catch (error) { status.textContent = '查询失败，请检查连接后重试'; }
+});
+</script>
+{% endif %}
 {% endblock %}

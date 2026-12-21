@@ -40,6 +40,12 @@
         </form>
         {% endif %}
 
+        {% if c.status == 'PENDING_REPAIR' %}
+        <form class="inline-form" method="post" action="{{ url_for('catalog_copy_repair_complete', barcode=c.barcode) }}" onsubmit="return confirm('确认该单册已修复并通过检查？');">
+          <button class="btn btn-sm" type="submit">确认修复</button>
+        </form>
+        {% endif %}
+
         {% if c.status == 'PENDING_SHELF' %}
         <form class="inline-form" method="post" action="{{ url_for('catalog_copy_put_on', barcode=c.barcode) }}">
           <select name="shelf_code" required style="padding:2px 4px;font-size:12px;max-width:130px">
