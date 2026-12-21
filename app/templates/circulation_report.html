@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}月度借阅趋势{% endblock %}
+{% block body %}
+<style>
+.trend-row {display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}
+.trend-month {width:70px}.trend-bar {height:16px;background:#3478c9;min-width:0}
+@media print {.sidebar,.topbar,.filter,.print-button{display:none!important}.main{margin:0!important}.card{break-inside:avoid}}
+</style>
+<h2 class="page-title">月度借阅趋势</h2>
+<div class="sub">按借出日期统计借阅次数；与上一自然月和上年同月比较，零基数显示“无基数”。</div>
+<p>统计区间：{{ start }} 至 {{ end }}；分类：{% if category %}{% for c in categories %}{% if c.category_code == category %}{{ c.category_code }} {{ c.category_name }}{% endif %}{% endfor %}{% else %}全部分类{% endif %}</p>
+<form class="filter" method="get">
+  <label>开始 <input type="month" name="start" value="{{ start }}" required></label>
+  <label>结束 <input type="month" name="end" value="{{ end }}" required></label>
+  <select name="category"><option value="">全部分类</option>
+    {% for c in categories %}<option value="{{ c.category_code }}" {% if category == c.category_code %}selected{% endif %}>{{ c.category_code }} {{ c.category_name }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" type="submit">查询</button>
+  <button class="btn print-button" type="button" onclick="window.print()">打印</button>
+</form>
+<div class="card" aria-label="各月借阅次数条形图">
+  {% for r in rows %}<div class="trend-row"><span class="trend-month">{{ r.month }}</span><span class="trend-bar" style="width:{{ (r.count * 70 / max_count)|round(2) if max_count else 0 }}%"></span><span>{{ r.count }} 次</span></div>{% endfor %}
+</div>
+<div class="card" style="padding:0;overflow:auto"><table class="tbl">
+  <tr><th>月份</th><th>借阅次数</th><th>上月</th><th>环比</th><th>上年同月</th><th>同比</th></tr>
+  {% for r in rows %}<tr><td>{{ r.month }}</td><td>{{ r.count }}</td><td>{{ r.previous }}</td><td>{{ ('%.2f%%'|format(r.mom)) if r.mom is not none else '无基数' }}</td><td>{{ r.last_year }}</td><td>{{ ('%.2f%%'|format(r.yoy)) if r.yoy is not none else '无基数' }}</td></tr>{% endfor %}
+</table></div>
+<p class="muted">统计源为现有借阅接口表中的记录。此页是借阅次数，不代表馆藏流通率；历史馆藏快照及流通率口径待全组集成。</p>
+{% endblock %}

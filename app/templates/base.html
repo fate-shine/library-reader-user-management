@@ -51,6 +51,11 @@
   {% endif %}
   {% endif %}
 
+  {% if 'report:view' in g.perms %}
+  <div class="nav-group">统计报表</div>
+  <a class="nav {% if ep == 'circulation_report' %}active{% endif %}" href="{{ url_for('circulation_report') }}">月度借阅趋势</a>
+  {% endif %}
+
   <div class="nav-group">账号</div>
   <a class="nav {% if ep == 'me' %}active{% endif %}" href="{{ url_for('me') }}">我的图书馆</a>
   <a class="nav {% if ep == 'change_password' %}active{% endif %}" href="{{ url_for('change_password') }}">修改密码</a>
