@@ -1118,10 +1118,12 @@ INSERT INTO reservation(reader_id, isbn, apply_date, status, notify_date, due_da
 
 -- 2. 移架、下架（注销）备查档案
 INSERT INTO shelf_movement(copy_id, move_type, from_shelf_id, to_shelf_id, move_date, operator, remark) VALUES
-  (5,'MOVE',1,4,'2026-04-12 15:20:00',4,'阅览室布局调整，由 A-01-1 移至 A-02-1'),
-  (12,'MOVE',5,7,'2026-06-03 10:05:00',4,'按分类集中排架，由 B-01-1 移至 B-02-1'),
-  (42,'TAKE_OFF',8,NULL,'2026-09-15 09:40:00',4,'破损严重无法修复，下架注销');
+  (5,'MOVE',2,4,'2026-04-12 15:20:00',4,'阅览室布局调整'),
+  (12,'MOVE',2,7,'2026-06-03 10:05:00',4,'按分类集中排架'),
+  (42,'TAKE_OFF',5,NULL,'2026-09-15 09:40:00',4,'破损严重无法修复，下架注销');
 
+UPDATE book_copy SET shelf_id = 4 WHERE copy_id = 5;
+UPDATE book_copy SET shelf_id = 7 WHERE copy_id = 12;
 UPDATE book_copy SET shelf_id = NULL, status = 'REMOVED' WHERE copy_id = 42;
 
 SET FOREIGN_KEY_CHECKS = 1;

@@ -159,7 +159,7 @@ CREATE TABLE book_copy (
   copy_id    INT AUTO_INCREMENT COMMENT '馆藏记录ID' PRIMARY KEY,
   hold_no    VARCHAR(32) NOT NULL COMMENT '馆藏号 CP-<年份>-<六位顺序号>',
   isbn       VARCHAR(20) NOT NULL COMMENT '所属书目ISBN',
-  status     ENUM('ON_SHELF','BORROWED','RESERVED','REMOVED','LOST','DAMAGED')
+  status     ENUM('ON_SHELF','BORROWED','RESERVED','PENDING_STORAGE','PENDING_SHELF','PENDING_REPAIR','REMOVED','LOST')
              NOT NULL DEFAULT 'ON_SHELF'
              COMMENT '状态：在架/借出/预约保留/下架注销/丢失/损坏待处理',
   shelf_id   INT         DEFAULT NULL COMMENT '所在书架（下架/借出可为NULL或保留原架）',

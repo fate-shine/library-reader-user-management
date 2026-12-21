@@ -402,7 +402,7 @@ BEGIN
   ELSE
     SELECT damage_ratio, 0 INTO v_ratio, v_stop
       FROM borrow_rule WHERE cat_id = v_cat AND cls_code = v_cls;
-    UPDATE book_copy SET status = 'DAMAGED' WHERE copy_id = v_copy;
+    UPDATE book_copy SET status = 'PENDING_REPAIR' WHERE copy_id = v_copy;
   END IF;
   SET v_comp = ROUND(v_price * v_ratio, 2);
   INSERT INTO damage_record(copy_id, borrow_id, damage_type, degree, handling, compensation, record_date, operator, remark)
@@ -563,7 +563,7 @@ SELECT bt.isbn, bt.title, bt.author, bt.publisher, bt.price, bt.cls_code, c.cls_
        COUNT(bc.copy_id) AS total_copies,
        SUM(bc.status = 'ON_SHELF') AS on_shelf_copies,
        SUM(bc.status = 'BORROWED') AS borrowed_copies,
-       SUM(bc.status IN ('REMOVED','LOST','DAMAGED')) AS unavailable_copies
+       SUM(bc.status IN ('REMOVED','LOST','PENDING_REPAIR')) AS unavailable_copies
 FROM book_title bt
 JOIN book_category c ON c.cls_code = bt.cls_code
 LEFT JOIN book_copy bc ON bc.isbn = bt.isbn
@@ -693,7 +693,9 @@ CREATE TRIGGER trg_borrow_after_insert
 AFTER INSERT ON borrow_record
 FOR EACH ROW
 BEGIN
-  UPDATE book_copy SET status = 'BORROWED' WHERE copy_id = NEW.copy_id;
+  IF NEW.status IN ('BORROWING','OVERDUE') THEN
+    UPDATE book_copy SET status = 'BORROWED' WHERE copy_id = NEW.copy_id;
+  END IF;
 END$$
 DELIMITER ;
 
@@ -705,7 +707,8 @@ AFTER UPDATE ON borrow_record
 FOR EACH ROW
 BEGIN
   IF NEW.return_date IS NOT NULL AND OLD.return_date IS NULL AND NEW.status = 'RETURNED' THEN
-    UPDATE book_copy SET status = 'ON_SHELF' WHERE copy_id = NEW.copy_id;
+    UPDATE book_copy SET status = CASE WHEN status IN ('LOST','PENDING_REPAIR') THEN status ELSE 'PENDING_STORAGE' END,
+      shelf_id = NULL WHERE copy_id = NEW.copy_id;
   END IF;
 END$$
 DELIMITER ;

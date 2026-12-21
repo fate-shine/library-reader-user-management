@@ -93,4 +93,4 @@ SELECT * FROM v_reader_borrow_stat ORDER BY borrow_times DESC;
 SELECT * FROM v_reader_preference ORDER BY reader_id, borrow_cnt DESC;
 
 -- 【模块4 数据挖掘】相似读者聚类 + 个性化新书推荐
-CALL sp_recommend_books('BRW-2025-1-000001');
+CALL sp_recommend_books('BRW-2024-1-000001');
