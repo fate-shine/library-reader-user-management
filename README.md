@@ -1,0 +1,141 @@
+# 图书管理系统 · 读者管理与用户管理
+
+> 数据库课程设计（2026-2027-1）—— 图书管理系统 **第一部分：读者管理和用户管理**
+> MySQL 8.0 + Python Flask + PyMySQL，含概念/逻辑/物理结构设计、陈氏 E-R 图（Visio）、子模式视图、触发器与存储过程。
+
+一个可运行的图书馆后台管理系统原型，实现了「用户账号—角色—功能权限」三级授权体系，以及「读者—读者类型—借书证—借阅规则—处罚规则—画像标签」完整的读者管理业务。作为课程设计的分工模块，其余模块（编目管理、流通管理）通过 `book_category`、`borrow_record`、`fine` 三张接口表对接。
+
+## 功能概览
+
+| 模块 | 功能 |
+|---|---|
+| 用户管理 | 用户账号增删改查/停用启用、角色管理、32 项功能权限项、用户单个/批量分配角色 |
+| 读者管理 | 读者注册与身份认证、读者档案检索与维护、读者类型（等级）调整、读者注销 |
+| 借书证管理 | 开证、挂失、解挂、补办（须归还图书并缴清罚款）、借书证状态流转日志 |
+| 规则配置 | 读者类型借阅参数与可借图书分类、逾期/损坏/丢失处罚规则、罚款试算 |
+| 画像与标签 | 基于借阅历史生成读者画像、标签分类维护、自动匹配与手动标注 |
+| 读者自助 | 读者本人查看档案、借阅权限、画像与借书证记录（仅本人，越权返回 403） |
+
+![工作台](docs/screenshots/01-dashboard.png)
+![读者详情](docs/screenshots/07-reader-detail.png)
+
+## 技术栈
+
+- **数据库**：MySQL 8.0（InnoDB、utf8mb4），共 18 张表（15 本模块 + 3 接口）、12 个子模式视图、8 个触发器、9 个存储过程 + 1 个函数、3 个数据库角色与 5 个账号
+- **后端**：Python 3.13、Flask 3.x、PyMySQL、Jinja2
+- **前端**：服务端渲染模板 + 原生 CSS（无前端框架依赖）
+- **建模**：Microsoft Visio（陈氏 E-R 图、功能结构图、状态流转图）
+
+## 目录结构
+
+```
+library-reader-user-management/
+├─ app/                      Flask 应用
+│  ├─ app.py                 路由、权限装饰器、事务与存储过程调用
+│  ├─ config.py              数据库连接配置（环境变量可覆盖）
+│  ├─ templates/             20 个页面模板
+│  └─ static/style.css
+├─ db/                       数据库脚本（按序号执行）
+│  ├─ 01_schema.sql          建库 + 18 张表 + 约束/索引
+│  ├─ 02_seed.sql            初始数据（权限项、角色、读者类型、读者、借书证、规则、样例）
+│  ├─ 03_views.sql           12 个子模式视图
+│  ├─ 04_triggers.sql        8 个触发器
+│  ├─ 05_procedures.sql      9 个存储过程 + 1 个函数
+│  ├─ 06_privileges.sql      数据库角色与账号（最小授权）
+│  └─ 07_test.sql            事务与业务规则测试（9 组用例）
+├─ docs/
+│  ├─ images/                E-R 图、功能结构图、状态流转图（PNG）
+│  ├─ visio/                 Visio 源文件（.vsdx，可编辑）
+│  └─ screenshots/           程序界面截图
+├─ tools/                    smoke_test.py（页面冒烟）、func_test.py（表单功能测试）
+├─ requirements.txt
+└─ README.md
+```
+
+## 快速开始
+
+### 1. 准备数据库（MySQL 8.0）
+
+```bash
+mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/01_schema.sql
+mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/02_seed.sql
+mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/03_views.sql
+mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/04_triggers.sql
+mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/05_procedures.sql
+mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/06_privileges.sql
+```
+
+> `06_privileges.sql` 会创建程序使用的应用账号 `libapp`（密码 `Lib@2026`，仅允许 127.0.0.1 连接）。
+> 也可以把 01~06 合并成一个 `.sql` 在 Navicat / Workbench 里一次执行。
+
+### 2. 启动程序
+
+```bash
+pip install -r requirements.txt          # Flask / PyMySQL / Werkzeug
+set LIBDB_HOST=127.0.0.1                  # 数据库主机（默认 127.0.0.1）
+set LIBDB_PORT=3306                       # 端口（默认 3306）
+set LIBDB_USER=libapp
+set LIBDB_PASSWORD=Lib@2026
+python app/app.py                         # 打开 http://127.0.0.1:5000
+```
+
+Linux/macOS 用 `export` 代替 `set`；也可以直接修改 `app/config.py`。
+
+### 3. 演示账号
+
+| 账号 | 密码 | 身份 |
+|---|---|---|
+| `admin` | `admin123` | 系统管理员（全部功能） |
+| `lib_reader` | `123456` | 读者管理员 |
+| `lib_circ` | `123456` | 流通管理员（可挂失/解挂/补办，不能改档案） |
+| `lib_cat` | `123456` | 编目管理员（用于验证权限隔离） |
+| `2023010101` / 借书证号 `C20260001` | `123456` | 读者本人（仅"我的图书馆"） |
+
+> 演示数据说明：`R20260003` 赵一鸣有 1 册未还 + 3.30 元未缴罚款（补办被拒）；`R20260008` 何佳怡已还清无欠款（补办成功）；`R20260012` 以后为运行时生成。
+> 重建演示数据：重新执行 01、02，再对 11 位读者执行 `CALL sp_refresh_profile('R2026000X', @m);`。
+
+## 数据库设计要点
+
+### 概念结构（陈氏 E-R 图）
+
+![读者管理子模块 E-R 图](docs/images/ER2-读者管理子模块.png)
+
+- 用户管理：用户 —(担任, M:N)— 角色 —(拥有, M:N)— 功能权限
+- 读者管理：读者 —(属于, N:1)— 读者类型 —(可借, M:N)— 图书分类；读者类型 —(适用, 1:N)— 处罚规则；读者 —(持有, 1:N)— 借书证 —(产生, 1:N)— 借书证变更日志；读者 —(标注, M:N)— 标签；读者 —(生成, 1:1)— 读者画像
+- 三张 E-R 图（用户管理子模块 / 读者管理子模块 / 系统总体）的源文件在 `docs/visio/陈氏ER图-读者与用户管理模块.vsdx`
+
+![系统总体 E-R 图](docs/images/ER3-系统总体.png)
+
+### 逻辑与物理结构
+
+- **15 个关系模式**均达 3NF/BCNF；读者类型参数独立成表，避免冗余与更新异常
+- **函数唯一索引**保证"同一读者/同一用户同一时刻只有一张非注销借书证"：
+  `UNIQUE KEY uk_active_reader ((IF(status <> '注销', reader_id, NULL)))`
+- **11 类用户定义约束**：手机号正则、参数范围、处罚比例≤100%、封顶≥起罚等（CHECK + 触发器双重校验）
+- **子模式视图**：`v_reader_detail`（屏蔽密码）、`v_reader_borrow_right`（借阅权限+剩余可借）、`v_reader_outstanding`（未还/未缴，补办前置校验）、`v_reader_tag_list`、`v_reader_profile_view`、`v_card_status` 等 12 个
+- **触发器**：借书证状态变化自动写 `card_event` 审计日志；读者注销联动账号与借书证失效；内置角色禁止删除
+- **存储过程/函数**：`sp_register_reader`（账号+角色+读者+借书证，单事务）、`sp_reissue_card`（行锁+前置校验+旧证注销+新证启用）、`sp_deregister_reader`、`sp_batch_grant_role`、`sp_refresh_profile`（画像+自动标签）、`fn_calc_penalty`（罚款试算）等
+- **安全**：密码 PBKDF2-SHA256 摘要存储；登录日志 `login_log`；应用层 `@perm_required` 按权限编码控制；数据库层 3 个角色、5 个账号最小授权
+
+![借书证状态流转图](docs/images/fig4-5-借书证状态流转图.png)
+
+## 界面一览
+
+| | |
+|---|---|
+| ![读者档案](docs/screenshots/06-readers.png) | ![借书证管理](docs/screenshots/08-cards.png) |
+| ![借阅规则](docs/screenshots/09-rules.png) | ![处罚规则与试算](docs/screenshots/10-penalties.png) |
+| ![角色权限分配](docs/screenshots/04-role-perms.png) | ![读者画像](docs/screenshots/12-profiles.png) |
+
+## 测试
+
+```bash
+python tools/smoke_test.py    # 需先启动程序：22 个页面 + 4 个权限边界
+python tools/func_test.py     # 30 项表单功能与异常分支（会修改数据，跑完请重建演示数据）
+# 数据库层：db/07_test.sql（9 组事务与规则用例，逐条 CALL 并观察 OUT 参数）
+```
+
+## 说明
+
+- 本项目为课程设计作品，仅用于学习与交流；演示数据为虚构。
+- 接口表 `book_category`、`borrow_record`、`fine` 由小组其余分工（编目管理、流通管理）维护，本模块只读引用。
