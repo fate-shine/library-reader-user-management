@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}角色管理{% endblock %}
+{% block body %}
+<h2 class="page-title">角色管理</h2>
+<div class="sub">角色是"功能权限"的集合，用户通过被分配角色间接获得权限。系统管理员可按管理需求创建角色并分配权限项</div>
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>角色编号</th><th>角色名称</th><th>角色编码</th><th>角色描述</th><th>关联用户数</th><th>权限项数</th><th>属性</th><th>操作</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.role_id }}</td>
+    <td><a href="{{ url_for('role_detail', rid=r.role_id) }}"><b>{{ r.role_name }}</b></a></td>
+    <td class="mono">{{ r.role_code }}</td>
+    <td>{{ r.description or '-' }}</td>
+    <td>{{ r.user_count }}</td>
+    <td>{{ r.perm_count }}</td>
+    <td>{% if r.is_builtin %}<span class="badge b-purple">内置</span>{% else %}<span class="badge b-gray">自定义</span>{% endif %}
+        {% if r.status == 1 %}<span class="badge b-green">启用</span>{% else %}<span class="badge b-orange">停用</span>{% endif %}</td>
+    <td class="act">
+      <a class="btn btn-sm" href="{{ url_for('role_detail', rid=r.role_id) }}">详情 / 分配权限</a>
+      {% if 'role:manage' in g.perms %}
+      <form class="inline-form" method="post" action="{{ url_for('role_delete', rid=r.role_id) }}" onsubmit="return confirm('确定删除角色「{{ r.role_name }}」吗？');">
+        <button class="btn btn-sm btn-danger" type="submit">删除</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+{% if 'role:manage' in g.perms %}
+<div class="card" style="max-width:640px;">
+  <h3>新建角色</h3>
+  <form method="post" action="{{ url_for('role_new') }}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+    <input type="text" name="role_name" placeholder="角色名称，如：阅览室管理员" required style="width:170px;">
+    <input type="text" name="role_code" placeholder="角色编码，如 room_admin" required style="width:170px;">
+    <input type="text" name="description" placeholder="角色描述" style="width:220px;">
+    <button class="btn btn-primary" type="submit">创建</button>
+  </form>
+  <div class="muted" style="margin-top:8px;">提示：内置角色受触发器保护不可删除；删除自定义角色时，用户—角色关联随之级联删除。</div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}用户账号{% endblock %}
+{% block body %}
+<h2 class="page-title">用户账号管理</h2>
+<div class="sub">系统用户 = 所有获授权使用系统的角色（管理员、馆员、读者）；读者是用户的子集，二者通过 user_id 与读者档案一对一关联</div>
+
+<form class="filter" method="get" action="{{ url_for('users') }}">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="用户ID / 姓名 / 手机 / 邮箱" style="width:230px">
+  <select name="status">
+    <option value="">全部状态</option>
+    {% for s in ['正常','停用','注销'] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" type="submit">查询</button>
+  <a class="btn" href="{{ url_for('users') }}">重置</a>
+  <span style="flex:1"></span>
+  {% if 'user:add' in g.perms %}<a class="btn btn-primary" href="{{ url_for('user_new') }}">+ 新增用户</a>{% endif %}
+</form>
+
+<form id="toggleForm" method="post" action=""></form>
+
+<form method="post" action="{{ url_for('user_batch_role') }}">
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr>
+    <th style="width:28px;"><input type="checkbox" title="全选" onclick="document.querySelectorAll('.ck').forEach(c=>{if(!c.disabled)c.checked=this.checked})"></th>
+    <th>用户编号</th><th>登录账号</th><th>姓名</th><th>身份</th><th>手机</th><th>状态</th><th>已授角色</th><th>操作</th>
+  </tr>
+  {% for u in rows %}
+  <tr>
+    <td><input type="checkbox" class="ck" name="user_ids" value="{{ u.user_id }}" {% if u.status != '正常' %}disabled{% endif %}></td>
+    <td class="mono">{{ u.user_id }}</td>
+    <td class="mono">{{ u.login_name }}</td>
+    <td>{{ u.real_name }}</td>
+    <td>{{ u.identity_type }}</td>
+    <td>{{ u.phone or '-' }}</td>
+    <td>
+      {% if u.status == '正常' %}<span class="badge b-green">正常</span>
+      {% elif u.status == '停用' %}<span class="badge b-orange">停用</span>
+      {% else %}<span class="badge b-gray">注销</span>{% endif %}
+    </td>
+    <td>
+      {% if u.role_names %}
+        {% for rn in u.role_names.split('、') %}<span class="badge b-blue">{{ rn }}</span> {% endfor %}
+      {% else %}<span class="muted">未分配</span>{% endif %}
+    </td>
+    <td class="act">
+      {% if 'user:edit' in g.perms %}<a class="btn btn-sm" href="{{ url_for('user_edit', uid=u.user_id) }}">编辑</a>{% endif %}
+      {% if 'user:edit' in g.perms and u.status != '注销' %}
+      <button class="btn btn-sm {% if u.status == '正常' %}btn-warn{% endif %}" type="button" onclick="doToggle({{ u.user_id }})">{% if u.status == '正常' %}停用{% else %}启用{% endif %}</button>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9" class="muted">没有符合条件的用户</td></tr>
+  {% endfor %}
+</table>
+</div>
+
+{% if 'user:assign_role' in g.perms %}
+<div class="card" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+  <b>批量分配角色</b>
+  <span class="muted">勾选上方多个用户后，选择角色一次性授权（存储过程 sp_batch_grant_role，单事务提交）：</span>
+  <select name="role_id">
+    {% for r in roles %}<option value="{{ r.role_id }}">{{ r.role_name }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" type="submit" onclick="return checkSome()">批量授权</button>
+</div>
+{% endif %}
+</form>
+
+{% if 'user:assign_role' in g.perms %}
+<div class="card">
+  <h3>单个用户分配角色</h3>
+  <table class="tbl">
+    <tr><th>用户</th><th>当前角色</th><th>分配新角色</th></tr>
+    {% for u in rows if u.status == '正常' %}
+    {% if loop.index <= 8 %}
+    <tr>
+      <td>{{ u.real_name }} <span class="muted mono">{{ u.login_name }}</span></td>
+      <td>{{ u.role_names or '未分配' }}</td>
+      <td>
+        <form class="inline-form" method="post" action="{{ url_for('user_grant_role', uid=u.user_id) }}">
+          <select name="role_id">
+            {% for r in roles %}<option value="{{ r.role_id }}">{{ r.role_name }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-primary" type="submit">授权</button>
+        </form>
+      </td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+  </table>
+  <div class="muted" style="margin-top:6px;">（此处仅列出前 8 个正常账号作示例）</div>
+</div>
+{% endif %}
+
+<script>
+function checkSome(){ if(!document.querySelectorAll('.ck:checked').length){ alert('请先勾选至少一个用户'); return false; } return true; }
+function doToggle(uid){ var f=document.getElementById('toggleForm'); f.action='/users/'+uid+'/toggle'; f.submit(); }
+</script>
+{% endblock %}

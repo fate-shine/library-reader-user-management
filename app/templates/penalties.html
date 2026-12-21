@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}处罚规则{% endblock %}
+{% block body %}
+<h2 class="page-title">处罚规则管理（按读者类型）</h2>
+<div class="sub">针对逾期、损坏、丢失三类违规，按读者类型分别设置处罚标准：按天计费（元/天）、按比例（图书原价百分比）、固定金额；起罚金额与封顶金额由 CHECK 约束与触发器双重校验</div>
+
+{% if 'penalty:manage' in g.perms %}
+{% for p in rows %}<form id="penf{{ p.rule_id }}" method="post" action="{{ url_for('penalty_update', pid=p.rule_id) }}"></form>{% endfor %}
+{% endif %}
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>规则编号</th><th>读者类型</th><th>违规类型</th><th>计费方式</th><th>费率 / 比例</th><th>起罚金额</th><th>封顶金额</th><th>生效日期</th><th>状态</th><th>操作</th></tr>
+  {% for p in rows %}
+  <tr>
+    <td class="mono">{{ p.rule_id }}</td>
+    <td>{{ p.type_name }}</td>
+    <td><span class="badge {% if p.violation == '逾期' %}b-orange{% elif p.violation == '损坏' %}b-blue{% else %}b-red{% endif %}">{{ p.violation }}</span></td>
+    {% if 'penalty:manage' in g.perms %}
+    <td><select form="penf{{ p.rule_id }}" name="calc_mode">
+      {% for m in ['按天','按比例','固定金额'] %}<option {% if p.calc_mode == m %}selected{% endif %}>{{ m }}</option>{% endfor %}
+    </select></td>
+    <td><input form="penf{{ p.rule_id }}" type="text" name="rate" value="{{ p.rate }}" style="width:70px;"></td>
+    <td><input form="penf{{ p.rule_id }}" type="text" name="min_amount" value="{{ p.min_amount }}" style="width:70px;"></td>
+    <td><input form="penf{{ p.rule_id }}" type="text" name="max_amount" value="{{ p.max_amount if p.max_amount is not none else '' }}" placeholder="不限" style="width:70px;"></td>
+    <td class="mono">{{ p.effective_date }}</td>
+    <td><select form="penf{{ p.rule_id }}" name="status"><option value="1" {% if p.status == 1 %}selected{% endif %}>启用</option><option value="0" {% if p.status == 0 %}selected{% endif %}>停用</option></select></td>
+    <td class="act"><button form="penf{{ p.rule_id }}" class="btn btn-sm btn-primary" type="submit">保存</button></td>
+    {% else %}
+    <td>{{ p.calc_mode }}</td><td>{{ p.rate }}</td><td>{{ p.min_amount }}</td><td>{{ p.max_amount or '不限' }}</td><td class="mono">{{ p.effective_date }}</td>
+    <td>{% if p.status == 1 %}启用{% else %}停用{% endif %}</td><td>-</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+<div class="card">
+  <h3>处罚金额试算（数据库函数 fn_calc_penalty）</h3>
+  <div class="muted">输入违规类型与参数，调用数据库函数按当前生效规则核算罚款金额（供流通管理"罚款处理"调用，本模块负责规则定义）。</div>
+  <form class="filter" method="get" action="{{ url_for('penalties') }}" style="margin-top:10px;">
+    <select name="t">
+      {% for t in types %}<option value="{{ t.type_id }}" {% if request.args.get('t') == t.type_id|string %}selected{% endif %}>{{ t.type_name }}</option>{% endfor %}
+    </select>
+    <select name="v"><option value="逾期" {% if request.args.get('v') == '逾期' %}selected{% endif %}>逾期</option><option value="损坏" {% if request.args.get('v') == '损坏' %}selected{% endif %}>损坏</option><option value="丢失" {% if request.args.get('v') == '丢失' %}selected{% endif %}>丢失</option></select>
+    <input type="text" name="n" value="{{ request.args.get('n','10') }}" placeholder="逾期天数" style="width:90px;">
+    <input type="text" name="p" value="{{ request.args.get('p','59.00') }}" placeholder="图书原价" style="width:100px;">
+    <button class="btn btn-primary" type="submit">试算</button>
+  </form>
+  {% if calc is not none %}
+  <div class="flash success" style="margin-top:6px;">试算结果：{{ calc_type }} / {{ calc_violation }}　　参数：{{ calc_n }} / 原价 ¥{{ calc_p }}　　→　应缴罚款 <b>¥ {{ '%.2f'|format(calc) }}</b></div>
+  {% endif %}
+</div>
+{% endblock %}

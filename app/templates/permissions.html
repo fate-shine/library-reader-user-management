@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}功能权限项{% endblock %}
+{% block body %}
+<h2 class="page-title">功能权限项</h2>
+<div class="sub">系统把具体操作拆解为独立权限项（权限编码格式：模块:操作），管理员再将权限项分配给角色</div>
+
+{% for m in modules %}
+<div class="card" style="padding:0; overflow:auto;">
+  <div style="padding:10px 14px; background:#f0f3f7; font-weight:bold; border-bottom:1px solid #d8dee6;">{{ m.name }} <span class="muted" style="font-weight:normal;">（{{ m.perms|length }} 项）</span></div>
+  <table class="tbl">
+    <tr><th style="width:56px;">编号</th><th style="width:170px;">权限编码</th><th style="width:150px;">权限名称</th><th>权限说明</th></tr>
+    {% for p in m.perms %}
+    <tr><td class="mono">{{ p.perm_id }}</td><td class="mono">{{ p.perm_code }}</td><td>{{ p.perm_name }}</td><td class="muted">{{ p.description }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endfor %}
+{% endblock %}

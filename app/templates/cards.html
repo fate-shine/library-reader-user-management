@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}借书证管理{% endblock %}
+{% block body %}
+<h2 class="page-title">借书证管理</h2>
+<div class="sub">借书证号与用户ID一对一绑定；状态：正常 → 挂失 →（解挂回正常 / 补办中 → 补办成功注销旧证并启用新证）→ 注销</div>
+
+<form class="filter" method="get" action="{{ url_for('cards') }}">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="借书证号 / 读者编号 / 姓名" style="width:220px">
+  <select name="status">
+    <option value="">全部状态</option>
+    {% for s in ['正常','挂失','补办中','注销'] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" type="submit">筛选</button>
+  <a class="btn" href="{{ url_for('cards') }}">重置</a>
+  <span style="flex:1"></span>
+  <a class="btn" href="{{ url_for('card_log') }}">查看变更日志</a>
+</form>
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>借书证号</th><th>读者</th><th>学号/工号</th><th>绑定账号</th><th>状态</th><th>发证日期</th><th>有效期至</th><th>补办来源</th><th>经办</th><th>操作</th></tr>
+  {% for c in rows %}
+  <tr>
+    <td class="mono"><b>{{ c.card_no }}</b></td>
+    <td><a href="{{ url_for('reader_detail', rid=c.reader_id) }}">{{ c.reader_name }}</a></td>
+    <td class="mono">{{ c.campus_no }}</td>
+    <td class="mono">{{ c.login_name }}</td>
+    <td>
+      {% if c.status == '正常' %}<span class="badge b-green">正常</span>
+      {% elif c.status == '挂失' %}<span class="badge b-orange">挂失</span>
+      {% elif c.status == '补办中' %}<span class="badge b-orange">补办中</span>
+      {% else %}<span class="badge b-gray">注销</span>{% endif %}
+    </td>
+    <td>{{ c.issue_date }}</td>
+    <td>{{ c.expire_date or '-' }}</td>
+    <td class="mono">{{ c.prev_card_no or '-' }}</td>
+    <td>{{ c.issue_clerk or '-' }}</td>
+    <td class="act">
+      {% if 'card:report_lost' in g.perms %}
+        {% if c.status == '正常' %}
+        <form class="inline-form" method="post" action="{{ url_for('card_report_lost', card_no=c.card_no) }}" onsubmit="return confirm('确认挂失 {{ c.card_no }}？');">
+          <input type="hidden" name="reason" value="读者报失">
+          <button class="btn btn-sm btn-warn" type="submit">挂失</button>
+        </form>
+        {% elif c.status == '挂失' %}
+        <form class="inline-form" method="post" action="{{ url_for('card_unreport', card_no=c.card_no) }}">
+          <button class="btn btn-sm" type="submit">解挂</button>
+        </form>
+        {% endif %}
+      {% endif %}
+      {% if 'card:reissue' in g.perms and c.status in ('正常','挂失','补办中') %}
+      <form class="inline-form" method="post" action="{{ url_for('reader_reissue', rid=c.reader_id) }}" onsubmit="return confirm('为 {{ c.reader_name }} 补办新证？旧证 {{ c.card_no }} 将注销。');">
+        <button class="btn btn-sm btn-primary" type="submit">补办</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="10" class="muted">没有符合条件的借书证</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

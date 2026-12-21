@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}读者标签{% endblock %}
+{% block body %}
+<h2 class="page-title">读者标签管理</h2>
+<div class="sub">标签按"兴趣标签 / 身份标签 / 行为标签"分类管理；可由画像自动匹配（source=自动），也可由馆员手动标注（source=手动）</div>
+
+<div class="card" style="max-width:600px;">
+  <h3>新建标签</h3>
+  <form method="post" action="{{ url_for('tag_new') }}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+    <input type="text" name="tag_name" placeholder="标签名称" required style="width:150px;">
+    <select name="tag_category"><option>兴趣标签</option><option>身份标签</option><option>行为标签</option></select>
+    <input type="text" name="description" placeholder="标签说明" style="width:220px;">
+    <button class="btn btn-primary" type="submit">创建</button>
+  </form>
+</div>
+
+{% for t in rows %}
+<form id="tagf{{ t.tag_id }}" method="post" action="{{ url_for('tag_update', tid=t.tag_id) }}"></form>
+<form id="tagd{{ t.tag_id }}" method="post" action="{{ url_for('tag_delete', tid=t.tag_id) }}"></form>
+{% endfor %}
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>编号</th><th>标签名称</th><th>标签分类</th><th>标签说明</th><th>已标注读者数</th><th>状态</th><th>操作</th></tr>
+  {% for t in rows %}
+  <tr>
+    <td class="mono">{{ t.tag_id }}</td>
+    <td><input form="tagf{{ t.tag_id }}" type="text" name="tag_name" value="{{ t.tag_name }}" style="width:130px;"></td>
+    <td><select form="tagf{{ t.tag_id }}" name="tag_category">
+      {% for c in ['兴趣标签','身份标签','行为标签'] %}<option {% if t.tag_category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select></td>
+    <td><input form="tagf{{ t.tag_id }}" type="text" name="description" value="{{ t.description or '' }}" style="width:240px;"></td>
+    <td>{{ t.used }}</td>
+    <td><select form="tagf{{ t.tag_id }}" name="status"><option value="1" {% if t.status == 1 %}selected{% endif %}>启用</option><option value="0" {% if t.status == 0 %}selected{% endif %}>停用</option></select></td>
+    <td class="act">
+      <button form="tagf{{ t.tag_id }}" class="btn btn-sm btn-primary" type="submit">保存</button>
+      <button form="tagd{{ t.tag_id }}" class="btn btn-sm btn-danger" type="submit" onclick="return confirm('删除标签「{{ t.tag_name }}」将同时解除所有读者的该标签，确认？');">删除</button>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

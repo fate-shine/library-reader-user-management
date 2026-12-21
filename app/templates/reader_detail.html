@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}{{ r.reader_name }} · 读者详情{% endblock %}
+{% block body %}
+<h2 class="page-title">{{ r.reader_name }} <span class="muted mono" style="font-size:15px;">{{ r.reader_id }}</span>
+  {% if r.reader_status == '正常' %}<span class="badge b-green">读者正常</span>{% else %}<span class="badge b-gray">已注销</span>{% endif %}
+  <span class="badge b-blue">{{ r.type_name }}</span>
+</h2>
+<div class="sub"><a href="{{ url_for('readers') }}">← 返回读者列表</a></div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>基本信息</h3>
+    <div class="kv">
+      <div class="k">性别</div><div>{{ r.gender }}</div>
+      <div class="k">学号 / 工号</div><div class="mono">{{ r.campus_no }}</div>
+      <div class="k">学院 / 单位</div><div>{{ r.dept or '-' }}</div>
+      <div class="k">专业</div><div>{{ r.major or '-' }}</div>
+      <div class="k">班级</div><div>{{ r.class_name or '-' }}</div>
+      <div class="k">手机</div><div>{{ r.phone or '-' }}</div>
+      <div class="k">邮箱</div><div>{{ r.email or '-' }}</div>
+      <div class="k">注册日期</div><div>{{ r.register_date }}</div>
+    </div>
+    <hr class="sep">
+    <div class="kv">
+      <div class="k">用户账号</div><div class="mono">{{ r.login_name or '未绑定' }} <span class="muted">（user_id={{ r.user_id or '-' }}，{{ r.account_status or '-' }}）</span></div>
+      <div class="k">借书证</div>
+      <div class="mono">{{ r.card_no or '无有效证' }}
+        {% if r.card_status == '正常' %}<span class="badge b-green">正常</span>
+        {% elif r.card_status == '挂失' %}<span class="badge b-orange">挂失</span>
+        {% elif r.card_status == '补办中' %}<span class="badge b-orange">补办中</span>{% endif %}
+        <span class="muted">{{ r.issue_date or '' }} 发证</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>借阅权限（读者类型规则 · 视图 v_reader_borrow_right）</h3>
+    <div class="kv">
+      <div class="k">读者类型</div><div><b>{{ right.type_name }}</b></div>
+      <div class="k">最大可借</div><div>{{ right.max_borrow }} 册　当前在借 <b>{{ right.current_borrowed }}</b> 册，剩余可借 <b>{{ right.remain_borrow }}</b> 册</div>
+      <div class="k">借阅期限</div><div>单本最长 {{ right.max_days }} 天，可续借 {{ right.max_renew }} 次（每次 {{ right.renew_days }} 天）</div>
+      <div class="k">预约规则</div><div>最多预约 {{ right.max_reserve }} 册，保留 {{ right.reserve_keep_days }} 天</div>
+      <div class="k">可借图书类别</div><div class="mono" style="line-height:1.8;">{{ right.allowed_categories or '（未配置）' }}</div>
+    </div>
+    <hr class="sep">
+    <div class="kv">
+      <div class="k">未还图书</div><div><b>{{ out.unreturned_count }}</b> 册</div>
+      <div class="k">未缴罚款</div><div>{% if out.unpaid_amount > 0 %}<span class="badge b-red">¥ {{ '%.2f'|format(out.unpaid_amount) }}（{{ out.unpaid_count }} 笔）</span>{% else %}<span class="muted">无</span>{% endif %}</div>
+    </div>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>读者画像</h3>
+    {% if prof and prof.profile_text %}
+      <div style="line-height:1.9; font-size:13px;">{{ prof.profile_text }}</div>
+      <div class="kv" style="margin-top:10px;">
+        <div class="k">累计借阅</div><div>{{ prof.borrow_total }} 次</div>
+        <div class="k">近一年借阅</div><div>{{ prof.year_borrow }} 次</div>
+        <div class="k">偏好分类</div><div>{{ prof.prefer_category or '-' }}</div>
+        <div class="k">平均借阅天数</div><div>{{ prof.avg_days or '-' }}</div>
+        <div class="k">逾期次数</div><div>{{ prof.late_count }}</div>
+        <div class="k">更新时间</div><div class="mono">{{ prof.updated_at.strftime('%Y-%m-%d %H:%M') if prof.updated_at else '-' }}</div>
+      </div>
+    {% else %}
+      <div class="muted">尚未生成画像。</div>
+    {% endif %}
+    {% if 'profile:refresh' in g.perms %}
+    <form method="post" action="{{ url_for('reader_refresh_profile', rid=r.reader_id) }}" style="margin-top:12px;">
+      <button class="btn btn-primary btn-sm" type="submit">{% if prof and prof.profile_text %}重新生成画像{% else %}生成画像{% endif %}</button>
+      <span class="muted">（存储过程 sp_refresh_profile：统计借阅历史 → 写 reader_profile → 自动匹配标签）</span>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>读者标签</h3>
+    {% for t in tags %}
+      <span class="tag-chip {% if t.source == '自动' %}auto{% endif %}">{{ t.tag_name }} · {{ t.tag_category }} · {{ t.source }}
+        {% if 'tag:assign' in g.perms and r.reader_status == '正常' %}
+        <form class="inline-form" method="post" action="{{ url_for('reader_del_tag', rid=r.reader_id, tid=t.tag_id) }}">
+          <button type="submit" class="x" style="border:0; background:none; padding:0; color:#a40e26; cursor:pointer;" title="移除标签">×</button>
+        </form>
+        {% endif %}
+      </span>
+    {% else %}
+      <div class="muted">该读者暂无标签。</div>
+    {% endfor %}
+    {% if 'tag:assign' in g.perms and r.reader_status == '正常' %}
+    <hr class="sep">
+    <form method="post" action="{{ url_for('reader_add_tag', rid=r.reader_id) }}" style="display:flex; gap:8px; align-items:center;">
+      <select name="tag_id">
+        {% for t in all_tags %}<option value="{{ t.tag_id }}">{{ t.tag_name }}（{{ t.tag_category }}）</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm btn-primary" type="submit">手动标注标签</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h3>业务操作</h3>
+  <div class="row-actions">
+    {% if r.reader_status == '正常' %}
+      {% if 'reader:edit' in g.perms %}<a class="btn" href="{{ url_for('reader_edit', rid=r.reader_id) }}">编辑读者信息</a>{% endif %}
+
+      {% if 'reader:edit' in g.perms %}
+      <form class="inline-form" method="post" action="{{ url_for('reader_change_type', rid=r.reader_id) }}" style="display:inline-flex; gap:6px; align-items:center;">
+        <select name="type_id">
+          {% for t in types %}<option value="{{ t.type_id }}" {% if t.type_id == r.type_id %}selected{% endif %}>{{ t.type_name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-sm" type="submit">调整读者类型（等级）</button>
+      </form>
+      {% endif %}
+
+      {% if 'card:report_lost' in g.perms %}
+        {% if r.card_status == '正常' %}
+        <form class="inline-form" method="post" action="{{ url_for('card_report_lost', card_no=r.card_no) }}" onsubmit="return confirm('确认将借书证 {{ r.card_no }} 置为挂失？');">
+          <input type="hidden" name="reason" value="读者到馆报失">
+          <button class="btn btn-sm btn-warn" type="submit">借书证挂失</button>
+        </form>
+        {% elif r.card_status == '挂失' %}
+        <form class="inline-form" method="post" action="{{ url_for('card_unreport', card_no=r.card_no) }}">
+          <button class="btn btn-sm" type="submit">解除挂失</button>
+        </form>
+        {% endif %}
+      {% endif %}
+
+      {% if 'card:reissue' in g.perms and r.card_no %}
+        <form class="inline-form" method="post" action="{{ url_for('reader_reissue', rid=r.reader_id) }}" onsubmit="return confirm('补办将注销旧证 {{ r.card_no }} 并发放新证，要求已归还全部图书且缴清罚款。确认补办？');">
+          <button class="btn btn-sm btn-primary" type="submit">补办借书证</button>
+        </form>
+      {% endif %}
+
+      {% if 'reader:deregister' in g.perms %}
+        <form class="inline-form" method="post" action="{{ url_for('reader_deregister', rid=r.reader_id) }}" onsubmit="return confirm('注销后读者档案、账号、借书证将同步失效，且不可恢复。确认注销 {{ r.reader_name }}？');">
+          <button class="btn btn-sm btn-danger" type="submit">注销读者</button>
+        </form>
+      {% endif %}
+    {% else %}
+      <span class="muted">该读者已注销，档案只读。</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h3>借书证变更记录（触发器自动记录）</h3>
+  <table class="tbl">
+    <tr><th>时间</th><th>借书证号</th><th>事件</th><th>状态变化</th><th>操作人</th><th>原因</th></tr>
+    {% for e in events %}
+    <tr>
+      <td class="mono">{{ e.event_time.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td class="mono">{{ e.card_no }}</td>
+      <td><span class="badge b-blue">{{ e.event_type }}</span></td>
+      <td>{{ e.before_status or '-' }} → {{ e.after_status }}</td>
+      <td>{{ e.operator }}</td>
+      <td class="muted">{{ e.reason }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">暂无变更记录</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

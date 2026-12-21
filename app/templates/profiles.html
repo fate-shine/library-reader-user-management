@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}读者画像{% endblock %}
+{% block body %}
+<h2 class="page-title">读者画像</h2>
+<div class="sub">基于借阅历史（常借分类、借阅频次、平均借阅时长、逾期情况）与个人信息自动生成画像；点击"刷新"调用存储过程 sp_refresh_profile</div>
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>读者编号</th><th>姓名</th><th>学院</th><th>类型</th><th>累计/近一年</th><th>偏好分类</th><th>平均天数</th><th>逾期</th><th>画像描述</th><th>标签</th><th>操作</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono"><a href="{{ url_for('reader_detail', rid=r.reader_id) }}">{{ r.reader_id }}</a></td>
+    <td>{{ r.reader_name }}</td>
+    <td>{{ r.dept or '-' }}</td>
+    <td>{{ r.type_name }}</td>
+    <td>{{ r.borrow_total or 0 }} / {{ r.year_borrow or 0 }}</td>
+    <td>{{ r.prefer_category or '-' }}</td>
+    <td>{{ r.avg_days or '-' }}</td>
+    <td>{% if r.late_count %}<span class="badge b-orange">{{ r.late_count }}</span>{% else %}0{% endif %}</td>
+    <td style="max-width:340px;">{{ r.profile_text or '未生成' }}</td>
+    <td style="max-width:180px;">{% if r.tag_list %}{% for tn in r.tag_list.split('、') %}<span class="tag-chip">{{ tn }}</span>{% endfor %}{% else %}<span class="muted">-</span>{% endif %}</td>
+    <td class="act">
+      {% if 'profile:refresh' in g.perms %}
+      <form class="inline-form" method="post" action="{{ url_for('reader_refresh_profile', rid=r.reader_id) }}">
+        <button class="btn btn-sm" type="submit">刷新</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

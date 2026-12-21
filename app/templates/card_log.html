@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}借书证变更日志{% endblock %}
+{% block body %}
+<h2 class="page-title">借书证变更日志</h2>
+<div class="sub">全部由数据库触发器（trg_card_after_insert / trg_card_status_audit）自动写入，应用层无需手工记日志，保证"状态变更必有痕迹"</div>
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>日志编号</th><th>时间</th><th>借书证号</th><th>读者</th><th>事件类型</th><th>变更前</th><th>变更后</th><th>操作人</th><th>原因</th></tr>
+  {% for l in rows %}
+  <tr>
+    <td class="mono">{{ l.event_id }}</td>
+    <td class="mono">{{ l.event_time.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+    <td class="mono">{{ l.card_no }}</td>
+    <td>{{ l.reader_name }} <span class="muted mono">{{ l.reader_id }}</span></td>
+    <td><span class="badge b-blue">{{ l.event_type }}</span></td>
+    <td>{{ l.before_status or '-' }}</td>
+    <td>{{ l.after_status }}</td>
+    <td>{{ l.operator }}</td>
+    <td class="muted">{{ l.reason }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9" class="muted">暂无日志</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

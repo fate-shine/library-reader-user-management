@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}借阅规则{% endblock %}
+{% block body %}
+<h2 class="page-title">借阅规则管理（按读者类型）</h2>
+<div class="sub">每种读者类型对应一套借阅参数（最大册数、借阅期限、续借次数/时长、预约规则）和"可借图书类型"；修改后即时生效，触发器校验参数合法性</div>
+
+{% for t in types %}
+<div class="card">
+  <h3>{{ t.type_name }} <span class="muted" style="font-weight:normal;font-size:12px;">type_id={{ t.type_id }}{% if t.status == 0 %} · 已停用{% endif %}</span></h3>
+  {% if 'rule:manage' in g.perms %}
+  <form method="post" action="{{ url_for('rule_update', tid=t.type_id) }}" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+    <div><label style="display:block;font-size:12px;color:#6a737d;">最大可借册数</label><input type="number" name="max_borrow" value="{{ t.max_borrow }}" min="0" max="50" style="width:90px;"></div>
+    <div><label style="display:block;font-size:12px;color:#6a737d;">最长借阅天数</label><input type="number" name="max_days" value="{{ t.max_days }}" min="1" max="365" style="width:90px;"></div>
+    <div><label style="display:block;font-size:12px;color:#6a737d;">续借次数</label><input type="number" name="max_renew" value="{{ t.max_renew }}" min="0" max="5" style="width:90px;"></div>
+    <div><label style="display:block;font-size:12px;color:#6a737d;">续借天数</label><input type="number" name="renew_days" value="{{ t.renew_days }}" min="0" max="180" style="width:90px;"></div>
+    <div><label style="display:block;font-size:12px;color:#6a737d;">最大预约册数</label><input type="number" name="max_reserve" value="{{ t.max_reserve }}" min="0" style="width:90px;"></div>
+    <div><label style="display:block;font-size:12px;color:#6a737d;">预约保留天数</label><input type="number" name="reserve_keep_days" value="{{ t.reserve_keep_days }}" min="0" style="width:90px;"></div>
+    <div><label style="display:block;font-size:12px;color:#6a737d;">备注</label><input type="text" name="remark" value="{{ t.remark or '' }}" style="width:200px;"></div>
+    <button class="btn btn-primary" type="submit">保存借阅参数</button>
+  </form>
+  {% else %}
+  <div class="kv">
+    <div class="k">借阅参数</div><div>最大可借 {{ t.max_borrow }} 册，最长 {{ t.max_days }} 天，续借 {{ t.max_renew }} 次×{{ t.renew_days }} 天，预约 {{ t.max_reserve }} 册 / 保留 {{ t.reserve_keep_days }} 天</div>
+  </div>
+  {% endif %}
+
+  <hr class="sep">
+  <div style="font-size:13px; margin-bottom:6px;"><b>可借图书类型（中图法大类）</b> <span class="muted">已选 {{ chosen[t.type_id]|length if t.type_id in chosen else 0 }} 类</span></div>
+  {% if 'rule:manage' in g.perms %}
+  <form method="post" action="{{ url_for('rule_categories', tid=t.type_id) }}">
+    <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px 12px; margin-bottom:8px;">
+      {% for c in cats %}
+      <label style="display:flex; gap:5px; align-items:center; font-size:12px;">
+        <input type="checkbox" name="categories" value="{{ c.category_code }}" {% if t.type_id in chosen and c.category_code in chosen[t.type_id] %}checked{% endif %}>
+        <span class="mono">{{ c.category_code }}</span> {{ c.category_name }}
+      </label>
+      {% endfor %}
+    </div>
+    <button class="btn btn-sm" type="submit">保存可借分类</button>
+  </form>
+  {% else %}
+  <div class="mono muted">{{ t.allowed_category_text or '未配置' }}</div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

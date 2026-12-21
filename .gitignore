@@ -1,0 +1,24 @@
+# Python / Flask
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+id_rsa*
+
+# Local runtime data (private MySQL data dir / browser profile / logs)
+mysql_data/
+.edge-profile/
+*.log
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

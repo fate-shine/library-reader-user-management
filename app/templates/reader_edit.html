@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}编辑读者 · {{ r.reader_name }}{% endblock %}
+{% block body %}
+<h2 class="page-title">编辑读者信息：{{ r.reader_name }} <span class="muted mono" style="font-size:14px;">{{ r.reader_id }}</span></h2>
+<div class="sub"><a href="{{ url_for('reader_detail', rid=r.reader_id) }}">← 返回读者详情</a></div>
+<div class="card" style="max-width:560px;">
+  <form method="post">
+    <div class="form-row"><label>姓名</label><input type="text" name="reader_name" value="{{ r.reader_name }}" required></div>
+    <div class="form-row"><label>性别</label>
+      <select name="gender">
+        {% for s in ['男','女','未知'] %}<option {% if r.gender == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select></div>
+    <div class="form-row"><label>学院 / 单位</label><input type="text" name="dept" value="{{ r.dept or '' }}"></div>
+    <div class="form-row"><label>专业</label><input type="text" name="major" value="{{ r.major or '' }}"></div>
+    <div class="form-row"><label>班级</label><input type="text" name="class_name" value="{{ r.class_name or '' }}"></div>
+    <div class="form-row"><label>手机号</label><input type="text" name="phone" value="{{ r.phone or '' }}"></div>
+    <div class="form-row"><label>电子邮箱</label><input type="text" name="email" value="{{ r.email or '' }}"></div>
+    <button class="btn btn-primary" type="submit">保存</button>
+    <a class="btn" href="{{ url_for('reader_detail', rid=r.reader_id) }}">取消</a>
+  </form>
+  <div class="muted" style="margin-top:10px;">学号/工号、读者编号、读者类型（等级）不在本表单中修改：读者类型请使用详情页的"调整读者类型"（存储过程 sp_change_reader_type）。</div>
+</div>
+{% endblock %}

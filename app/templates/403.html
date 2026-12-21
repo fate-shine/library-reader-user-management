@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>无权访问</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<div class="content" style="margin:80px auto; max-width:520px;">
+  <div class="card" style="text-align:center; padding:40px 30px;">
+    <div style="font-size:44px; color:#cf222e;">403</div>
+    <h2 class="page-title" style="margin-top:8px;">当前角色没有该功能的操作权限</h2>
+    <p class="muted">系统按"角色—功能权限"控制访问范围。如确需使用，请联系系统管理员为您的角色分配对应权限。</p>
+    <p style="margin-top:18px;"><a class="btn btn-primary" href="{{ url_for('dashboard') }}">返回工作台</a></p>
+  </div>
+</div>
+</body>
+</html>

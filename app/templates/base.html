@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}首页{% endblock %} · 图书管理系统</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="sidebar">
+  <div class="brand">图书管理系统<small>读者管理 · 用户管理（第一部分）</small></div>
+  {% set ep = request.endpoint %}
+  <div class="nav-group">概览</div>
+  <a class="nav {% if ep == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">工作台</a>
+
+  {% if 'user:view' in g.perms or 'role:view' in g.perms or 'perm:view' in g.perms %}
+  <div class="nav-group">用户管理</div>
+  {% if 'user:view' in g.perms %}
+  <a class="nav {% if ep in ('users','user_new','user_edit') %}active{% endif %}" href="{{ url_for('users') }}">用户账号</a>
+  {% endif %}
+  {% if 'role:view' in g.perms %}
+  <a class="nav {% if ep in ('roles','role_detail') %}active{% endif %}" href="{{ url_for('roles') }}">角色管理</a>
+  {% endif %}
+  {% if 'perm:view' in g.perms %}
+  <a class="nav {% if ep == 'permissions' %}active{% endif %}" href="{{ url_for('permissions') }}">功能权限项</a>
+  {% endif %}
+  {% endif %}
+
+  {% if 'reader:register' in g.perms or 'card:view' in g.perms %}
+  <div class="nav-group">读者管理</div>
+  {% if 'reader:register' in g.perms %}
+  <a class="nav {% if ep == 'readers' %}active{% endif %}" href="{{ url_for('readers') }}">读者档案</a>
+  <a class="nav {% if ep == 'reader_new' %}active{% endif %}" href="{{ url_for('reader_new') }}">读者注册</a>
+  {% endif %}
+  {% if 'card:view' in g.perms %}
+  <a class="nav {% if ep == 'cards' %}active{% endif %}" href="{{ url_for('cards') }}">借书证管理</a>
+  <a class="nav {% if ep == 'card_log' %}active{% endif %}" href="{{ url_for('card_log') }}">借书证变更日志</a>
+  {% endif %}
+  {% endif %}
+
+  {% if 'rule:view' in g.perms or 'tag:manage' in g.perms or 'profile:view' in g.perms %}
+  <div class="nav-group">规则 · 画像</div>
+  {% if 'rule:view' in g.perms %}
+  <a class="nav {% if ep == 'rules' %}active{% endif %}" href="{{ url_for('rules') }}">借阅规则</a>
+  <a class="nav {% if ep == 'penalties' %}active{% endif %}" href="{{ url_for('penalties') }}">处罚规则</a>
+  {% endif %}
+  {% if 'tag:manage' in g.perms %}
+  <a class="nav {% if ep == 'tags' %}active{% endif %}" href="{{ url_for('tags') }}">读者标签</a>
+  {% endif %}
+  {% if 'profile:view' in g.perms %}
+  <a class="nav {% if ep == 'profiles' %}active{% endif %}" href="{{ url_for('profiles') }}">读者画像</a>
+  {% endif %}
+  {% endif %}
+
+  <div class="nav-group">账号</div>
+  <a class="nav {% if ep == 'me' %}active{% endif %}" href="{{ url_for('me') }}">我的图书馆</a>
+  <a class="nav {% if ep == 'change_password' %}active{% endif %}" href="{{ url_for('change_password') }}">修改密码</a>
+</div>
+<div class="main">
+  <div class="topbar">
+    <div class="muted" style="line-height:52px">当前登录：{{ g.user.real_name }}（{{ g.user.login_name }}）</div>
+    <div class="who">
+      {% for r in g.roles %}<span class="badge b-blue">{{ r.role_name }}</span> {% endfor %}
+      &nbsp;<a href="{{ url_for('change_password') }}">修改密码</a> &nbsp;|&nbsp; <a href="{{ url_for('logout') }}">退出</a>
+    </div>
+  </div>
+  <div class="content">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    {% block body %}{% endblock %}
+  </div>
+</div>
+</body>
+</html>

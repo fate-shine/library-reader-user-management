@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}我的图书馆{% endblock %}
+{% block body %}
+<h2 class="page-title">我的图书馆</h2>
+<div class="sub">读者本人视角：仅可查看本人信息（对应需求"读者只能查询自己的借阅/预约详情"）</div>
+
+{% if not r %}
+<div class="card">
+  <p>当前账号（<span class="mono">{{ g.user.login_name }}</span>）尚未绑定读者身份。</p>
+  <p class="muted">按需求：读者是用户的子集，只有完成读者注册并关联读者编号后，才具备借阅资格。</p>
+</div>
+{% else %}
+<div class="grid g2">
+  <div class="card">
+    <h3>我的信息</h3>
+    <div class="kv">
+      <div class="k">读者编号</div><div class="mono">{{ r.reader_id }}</div>
+      <div class="k">姓名</div><div>{{ r.reader_name }}（{{ r.gender }}）</div>
+      <div class="k">学号/工号</div><div class="mono">{{ r.campus_no }}</div>
+      <div class="k">学院 / 专业</div><div>{{ r.dept or '-' }} / {{ r.major or '-' }}</div>
+      <div class="k">读者类型</div><div><span class="badge b-blue">{{ r.type_name }}</span></div>
+      <div class="k">注册日期</div><div>{{ r.register_date }}</div>
+      <div class="k">借书证</div><div class="mono">{{ r.card_no or '无' }}
+        {% if r.card_status == '正常' %}<span class="badge b-green">正常</span>{% elif r.card_status %}<span class="badge b-orange">{{ r.card_status }}</span>{% endif %}</div>
+      <div class="k">账号状态</div><div>{{ r.account_status }}</div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>我的借阅权限</h3>
+    <div class="kv">
+      <div class="k">可借册数</div><div>最大 {{ right.max_borrow }} 册，已借 {{ right.current_borrowed }} 册，还可借 <b>{{ right.remain_borrow }}</b> 册</div>
+      <div class="k">借阅期限</div><div>{{ right.max_days }} 天，可续借 {{ right.max_renew }} 次（每次 {{ right.renew_days }} 天）</div>
+      <div class="k">预约</div><div>最多 {{ right.max_reserve }} 册，保留 {{ right.reserve_keep_days }} 天</div>
+      <div class="k">可借类别</div><div class="mono">{{ right.allowed_categories or '（未配置）' }}</div>
+    </div>
+    <hr class="sep">
+    <div class="muted">如需提升借阅等级（如本科生 → 研究生），请联系读者管理员在"读者详情 → 调整读者类型"中办理。</div>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>我的阅读画像</h3>
+    {% if prof and prof.profile_text %}
+      <div style="line-height:1.9;">{{ prof.profile_text }}</div>
+    {% else %}<div class="muted">画像尚未生成。</div>{% endif %}
+    <div style="margin-top:10px;">
+      {% for t in tags %}<span class="tag-chip {% if t.source == '自动' %}auto{% endif %}">{{ t.tag_name }} · {{ t.tag_category }} · {{ t.source }}</span>{% else %}<span class="muted">暂无标签</span>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3>我的借书证变更记录</h3>
+    <table class="tbl">
+      <tr><th>时间</th><th>借书证号</th><th>事件</th><th>状态变化</th></tr>
+      {% for e in events %}
+      <tr><td class="mono">{{ e.event_time.strftime('%Y-%m-%d %H:%M') }}</td><td class="mono">{{ e.card_no }}</td>
+          <td><span class="badge b-blue">{{ e.event_type }}</span></td><td>{{ e.before_status or '-' }} → {{ e.after_status }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">暂无记录</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

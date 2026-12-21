@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}读者注册{% endblock %}
+{% block body %}
+<h2 class="page-title">读者注册与认证</h2>
+<div class="sub">新读者（新生、新入职教职工）注册：身份验证通过后，系统在同一事务内建立"用户账号 + 读者档案 + 借书证"，并自动关联学校统一用户ID</div>
+
+<div class="card" style="max-width:620px;">
+  <form method="post">
+    <div class="form-row"><label>姓名 <span style="color:#cf222e">*</span></label><input type="text" name="reader_name" required></div>
+    <div class="form-row"><label>性别</label>
+      <select name="gender"><option>男</option><option>女</option><option selected>未知</option></select></div>
+    <div class="form-row"><label>学号 / 工号 <span style="color:#cf222e">*</span>（同时作为登录账号，需与学校统一用户ID一致）</label>
+      <input type="text" name="campus_no" required placeholder="例如 2025010101"></div>
+    <div class="form-row"><label>所属学院 / 单位</label><input type="text" name="dept" placeholder="例如 计算机科学与技术学院"></div>
+    <div class="form-row"><label>专业</label><input type="text" name="major"></div>
+    <div class="form-row"><label>班级</label><input type="text" name="class_name"></div>
+    <div class="form-row"><label>手机号</label><input type="text" name="phone" placeholder="11 位手机号"></div>
+    <div class="form-row"><label>读者类型（等级类别）</label>
+      <select name="type_id">
+        {% for t in types %}<option value="{{ t.type_id }}">{{ t.type_name }}（可借 {{ t.max_borrow }} 册 / {{ t.max_days }} 天）</option>{% endfor %}
+      </select></div>
+    <div class="form-row"><label>初始密码 <span style="color:#cf222e">*</span></label><input type="password" name="password" value="123456" required></div>
+    <hr class="sep">
+    <div class="form-row">
+      <label>身份验证（对接学校统一身份认证）</label>
+      <select name="verified">
+        <option value="1">已通过学校统一身份认证（学号/工号核验通过）</option>
+        <option value="0">未通过 / 未验证</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" type="submit">验证并注册</button>
+    <a class="btn" href="{{ url_for('readers') }}">取消</a>
+  </form>
+  <div class="muted" style="margin-top:10px;">注册成功后将自动：① 建立用户账号（登录名 = 学号/工号，授予"读者"角色）；② 生成读者编号 R+年份+序号；③ 发放借书证 C+年份+序号；④ 触发器写入"开证"日志。</div>
+</div>
+{% endblock %}

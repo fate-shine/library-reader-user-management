@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}工作台{% endblock %}
+{% block body %}
+<h2 class="page-title">工作台</h2>
+<div class="sub">读者管理与用户管理模块总览 · {{ today }}</div>
+
+<div class="grid g4">
+  <div class="stat"><div class="num">{{ stats.reader_ok }}</div><div class="lbl">正常读者（注销 {{ stats.reader_out }}）</div></div>
+  <div class="stat green"><div class="num">{{ stats.user_ok }}</div><div class="lbl">正常用户账号</div></div>
+  <div class="stat"><div class="num">{{ stats.card_ok }}</div><div class="lbl">有效借书证（挂失 {{ stats.card_lost }} / 补办中 {{ stats.card_reissue }}）</div></div>
+  <div class="stat orange"><div class="num">{{ stats.type_cnt }}</div><div class="lbl">读者类型 · {{ stats.role_cnt }} 个角色 · {{ stats.tag_cnt }} 个标签</div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px;">
+  <div class="card">
+    <h3>读者类型分布（正常读者）</h3>
+    {% set total = stats.reader_ok if stats.reader_ok > 0 else 1 %}
+    {% for t in type_stat %}
+    <div style="margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; font-size:13px;"><span>{{ t.type_name }}</span><span class="muted">{{ t.cnt }} 人</span></div>
+      <div style="background:#eef1f5; height:8px; border-radius:4px; margin-top:4px;">
+        <div style="background:#1f6feb; height:8px; border-radius:4px; width:{{ (t.cnt / total * 100)|round(1) }}%;"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <h3>需关注：未还图书 / 未缴罚款</h3>
+    <table class="tbl">
+      <tr><th>读者</th><th>未还册数</th><th>未缴罚款</th><th></th></tr>
+      {% for o in outstanding %}
+      <tr>
+        <td>{{ o.reader_name }} <span class="muted mono">{{ o.reader_id }}</span></td>
+        <td>{{ o.unreturned_count }}</td>
+        <td>{% if o.unpaid_amount > 0 %}<span class="badge b-red">¥ {{ '%.2f'|format(o.unpaid_amount) }}</span>{% else %}<span class="muted">0.00</span>{% endif %}</td>
+        <td><a href="{{ url_for('reader_detail', rid=o.reader_id) }}">查看</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">暂无欠账读者</td></tr>
+      {% endfor %}
+    </table>
+    <div class="muted" style="margin-top:8px;">补办借书证前须"所借图书归还 + 罚款缴清"，此处数据来自子模式视图 v_reader_outstanding。</div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:0;">
+  <h3>最近借书证变更（触发器 card_event 自动记录）</h3>
+  <table class="tbl">
+    <tr><th>时间</th><th>借书证号</th><th>读者</th><th>事件</th><th>状态变化</th><th>操作人</th><th>原因</th></tr>
+    {% for l in logs %}
+    <tr>
+      <td class="mono">{{ l.event_time.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td class="mono">{{ l.card_no }}</td>
+      <td>{{ l.reader_name }}</td>
+      <td><span class="badge b-blue">{{ l.event_type }}</span></td>
+      <td>{{ l.before_status or '-' }} → {{ l.after_status }}</td>
+      <td>{{ l.operator }}</td>
+      <td class="muted">{{ l.reason }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">暂无记录</td></tr>
+    {% endfor %}
+  </table>
+  <div class="pager"><a href="{{ url_for('card_log') }}">查看全部日志 →</a></div>
+</div>
+{% endblock %}
