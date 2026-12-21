@@ -1600,6 +1600,263 @@ def oplog():
     return render_template("oplog.html", rows=rows, kw=kw, result=result, dfrom=dfrom, dto=dto)
 
 
+# --------------------------------------------------------------------------
+# 流通管理 · 预约与借阅（王圣川：借阅办理/续借、预约管理、借阅查询统计）
+# --------------------------------------------------------------------------
+RESERVE_STATUS_NAMES = {"WAITING": "排队中", "NOTIFIED": "已通知待取", "PICKED": "已取书",
+                        "EXPIRED": "超期失效", "CANCELLED": "已取消"}
+RESERVE_STATUS_CLS = {"WAITING": "b-orange", "NOTIFIED": "b-blue", "PICKED": "b-green",
+                      "EXPIRED": "b-gray", "CANCELLED": "b-gray"}
+BORROW_STATUS_CLS = {"借出": "b-blue", "已还": "b-green", "逾期": "b-red"}
+
+
+def reserve_status_name(code):
+    return RESERVE_STATUS_NAMES.get(code, code or "-")
+
+
+def reserve_status_class(code):
+    return RESERVE_STATUS_CLS.get(code, "b-gray")
+
+
+def borrow_status_class(code):
+    return BORROW_STATUS_CLS.get(code, "b-gray")
+
+
+def _circ_staff():
+    """是否为流通/报表馆员（可查看全量借阅、借阅统计与代办预约）"""
+    return ("borrow:lend" in g.perms) or ("borrow:return" in g.perms) or ("report:view" in g.perms)
+
+
+def _my_reader_id():
+    """当前登录账号绑定的读者编号；非读者或未绑定返回 None"""
+    r = one("SELECT reader_id FROM v_reader_detail WHERE user_id=%s", (g.user["user_id"],))
+    return r["reader_id"] if r else None
+
+
+@app.context_processor
+def inject_borrow_globals():
+    return dict(reserve_status_name=reserve_status_name, reserve_status_class=reserve_status_class,
+                borrow_status_class=borrow_status_class)
+
+
+# --------------------------------------------------------------------------
+# 借阅办理工作台（馆员）：读者身份验证 + 扫描馆藏 + 借书/续借
+# --------------------------------------------------------------------------
+@app.route("/borrow/lend", methods=["GET", "POST"])
+@perm_required("borrow:lend")
+def borrow_lend():
+    reader_id = request.values.get("reader_id", "").strip()
+    barcode = request.values.get("barcode", "").strip()
+    reader_info = copy_info = None
+    holding = []
+    if reader_id:
+        reader_info = one("SELECT * FROM v_reader_borrow_check WHERE reader_id=%s", (reader_id,))
+        if not reader_info:
+            flash("未找到读者编号 %s" % reader_id, "error")
+        else:
+            holding = q("""SELECT * FROM v_borrow_detail
+                            WHERE reader_id=%s AND status IN ('借出','逾期')
+                            ORDER BY due_date, borrow_id""", (reader_id,))
+    if barcode:
+        copy_info = one("SELECT * FROM v_book_copy_detail WHERE barcode=%s", (barcode,))
+        if not copy_info:
+            flash("未找到馆藏条码 %s" % barcode, "error")
+
+    if request.method == "POST":
+        rid = request.form.get("reader_id", "").strip()
+        bc = request.form.get("barcode", "").strip()
+        if not rid or not bc:
+            flash("请先输入读者编号与馆藏条码", "error")
+        else:
+            ok, res = call_proc("sp_borrow_book", (rid, bc, g.user["user_id"]), ("borrow_id", "msg"))
+            msg = res.get("msg") or res.get("error", "借书失败")
+            log_op("流通.借书", "borrow_record", bc, msg, "SUCCESS" if ok else "FAIL")
+            flash(msg, "success" if ok else "error")
+            if ok:
+                return redirect(url_for("borrow_lend", reader_id=rid))
+            # 失败时回显以便核对
+            reader_id, barcode = rid, bc
+            reader_info = one("SELECT * FROM v_reader_borrow_check WHERE reader_id=%s", (rid,))
+            copy_info = one("SELECT * FROM v_book_copy_detail WHERE barcode=%s", (bc,))
+            if reader_info:
+                holding = q("""SELECT * FROM v_borrow_detail
+                                WHERE reader_id=%s AND status IN ('借出','逾期')
+                                ORDER BY due_date, borrow_id""", (rid,))
+
+    recent = q("""SELECT * FROM v_borrow_detail
+                   WHERE status IN ('借出','逾期') ORDER BY borrow_id DESC LIMIT 20""")
+    return render_template("borrow_lend.html", reader_id=reader_id, barcode=barcode,
+                           reader_info=reader_info, copy_info=copy_info, holding=holding, recent=recent)
+
+
+@app.route("/borrow/renew", methods=["POST"])
+@perm_required("borrow:lend")
+def borrow_renew():
+    try:
+        bid = int(request.form.get("borrow_id", ""))
+    except (TypeError, ValueError):
+        flash("借阅记录编号无效", "error")
+        return redirect(url_for("borrow_lend"))
+    ok, res = call_proc("sp_renew_book", (bid, g.user["user_id"]), ("msg",))
+    msg = res.get("msg") or res.get("error", "续借失败")
+    log_op("流通.续借", "borrow_record", bid, msg, "SUCCESS" if ok else "FAIL")
+    flash(msg, "success" if ok else "error")
+    return redirect(request.referrer or url_for("borrow_lend"))
+
+
+# --------------------------------------------------------------------------
+# 预约管理（读者自助 + 管理员代办；取消预约；释放过期预约）
+# --------------------------------------------------------------------------
+@app.route("/borrow/reserve")
+@login_required
+def borrow_reserve():
+    is_staff = "borrow:reserve" in g.perms
+    my_reader = _my_reader_id()
+    status = request.args.get("status", "").strip()
+    kw = request.args.get("kw", "").strip()
+    sql = "SELECT * FROM v_reservation_detail WHERE 1=1"
+    args = []
+    if not is_staff:
+        sql += " AND reader_id=%s"
+        args.append(my_reader)
+    else:
+        if kw:
+            like = "%" + kw + "%"
+            sql += " AND (title LIKE %s OR isbn LIKE %s OR reader_name LIKE %s OR barcode LIKE %s)"
+            args += [like, like, like, like]
+        if status:
+            sql += " AND status=%s"
+            args.append(status)
+    sql += """ ORDER BY FIELD(status,'WAITING','NOTIFIED','PICKED','EXPIRED','CANCELLED'),
+                        isbn, priority, reserve_id"""
+    rows = q(sql, args)
+    readers = q("SELECT reader_id, reader_name FROM reader WHERE status='正常' ORDER BY reader_id") if is_staff else []
+    books = q("SELECT isbn, title FROM book_title ORDER BY title")
+    return render_template("borrow_reserve.html", rows=rows, is_staff=is_staff, my_reader=my_reader,
+                           readers=readers, books=books, status=status, kw=kw)
+
+
+@app.route("/borrow/reserve/new", methods=["POST"])
+@login_required
+def borrow_reserve_new():
+    is_staff = "borrow:reserve" in g.perms
+    reader_id = request.form.get("reader_id", "").strip()
+    isbn = request.form.get("isbn", "").strip()
+    if not is_staff:
+        reader_id = _my_reader_id() or ""
+    if not reader_id or not isbn:
+        flash("请选择读者与书目", "error")
+    else:
+        ok, res = call_proc("sp_reserve_add", (reader_id, isbn, g.user["user_id"]), ("msg",))
+        msg = res.get("msg") or res.get("error", "预约失败")
+        log_op("流通.登记预约", "reservation", isbn, msg, "SUCCESS" if ok else "FAIL")
+        flash(msg, "success" if ok else "error")
+    return redirect(url_for("borrow_reserve"))
+
+
+@app.route("/borrow/reserve/<int:rid>/cancel", methods=["POST"])
+@login_required
+def borrow_reserve_cancel(rid):
+    is_staff = "borrow:reserve" in g.perms
+    rv = one("SELECT reader_id FROM reservation WHERE reserve_id=%s", (rid,))
+    if not rv:
+        flash("预约单不存在", "error")
+        return redirect(url_for("borrow_reserve"))
+    if not is_staff and rv["reader_id"] != (_my_reader_id() or ""):
+        abort(403)
+    ok, res = call_proc("sp_cancel_reservation", (rid, g.user["user_id"]), ("msg",))
+    msg = res.get("msg") or res.get("error", "取消失败")
+    log_op("流通.取消预约", "reservation", rid, msg, "SUCCESS" if ok else "FAIL")
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("borrow_reserve"))
+
+
+@app.route("/borrow/reserve/release", methods=["POST"])
+@perm_required("borrow:reserve")
+def borrow_reserve_release():
+    ok, res = call_proc("sp_release_expired_reservations", (g.user["user_id"],), ("cnt", "msg"))
+    msg = res.get("msg") or res.get("error", "释放失败")
+    log_op("流通.释放过期预约", "reservation", None, msg, "SUCCESS" if ok else "FAIL")
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("borrow_reserve"))
+
+
+# --------------------------------------------------------------------------
+# 借阅记录综合查询（馆员全量多条件；读者登录后自动锁定仅查本人）
+# --------------------------------------------------------------------------
+@app.route("/borrow/records")
+@login_required
+def borrow_records():
+    is_staff = _circ_staff()
+    kw = request.args.get("kw", "").strip()
+    reader_id = request.args.get("reader_id", "").strip()
+    status = request.args.get("status", "").strip()
+    dfrom = request.args.get("date_from", "").strip()
+    dto = request.args.get("date_to", "").strip()
+    sql = "SELECT * FROM v_borrow_detail WHERE 1=1"
+    args = []
+    if not is_staff:
+        sql += " AND reader_id=%s"
+        args.append(_my_reader_id() or "")
+    else:
+        if kw:
+            like = "%" + kw + "%"
+            sql += " AND (reader_name LIKE %s OR book_title LIKE %s OR barcode LIKE %s OR isbn LIKE %s)"
+            args += [like, like, like, like]
+        if reader_id:
+            sql += " AND reader_id=%s"
+            args.append(reader_id)
+        if status:
+            sql += " AND status=%s"
+            args.append(status)
+    if _valid_date(dfrom):
+        sql += " AND borrow_date >= %s"
+        args.append(dfrom)
+    if _valid_date(dto):
+        sql += " AND borrow_date <= %s"
+        args.append(dto)
+    sql += " ORDER BY borrow_id DESC LIMIT 500"
+    rows = q(sql, args)
+    return render_template("borrow_records.html", rows=rows, is_staff=is_staff,
+                           kw=kw, reader_id=reader_id, status=status, dfrom=dfrom, dto=dto)
+
+
+# --------------------------------------------------------------------------
+# 借阅史与借阅次数统计（图书被借史 + 按读者/图书统计；读者仅查本人）
+# --------------------------------------------------------------------------
+@app.route("/borrow/stats")
+@login_required
+def borrow_stats():
+    is_staff = _circ_staff()
+    my_reader = _my_reader_id()
+    isbn = request.args.get("isbn", "").strip()
+
+    if is_staff:
+        book_stat = q("""SELECT * FROM v_book_borrow_stat
+                          ORDER BY borrow_cnt DESC, isbn LIMIT 30""")
+        reader_stat = q("""SELECT * FROM v_reader_borrow_stat
+                            ORDER BY borrow_total DESC, reader_id LIMIT 50""")
+    else:
+        book_stat = q("""SELECT * FROM v_book_borrow_stat b
+                          WHERE EXISTS (SELECT 1 FROM v_book_borrow_history h
+                                         WHERE h.isbn = b.isbn AND h.reader_id = %s)
+                          ORDER BY b.borrow_cnt DESC, b.isbn""", (my_reader,))
+        reader_stat = q("SELECT * FROM v_reader_borrow_stat WHERE reader_id=%s", (my_reader,))
+
+    book_hist = []
+    if isbn:
+        if is_staff:
+            book_hist = q("""SELECT * FROM v_book_borrow_history WHERE isbn=%s
+                              ORDER BY borrow_date DESC, borrow_id DESC""", (isbn,))
+        else:
+            book_hist = q("""SELECT * FROM v_book_borrow_history
+                              WHERE isbn=%s AND reader_id=%s
+                              ORDER BY borrow_date DESC, borrow_id DESC""", (isbn, my_reader))
+
+    return render_template("borrow_stats.html", is_staff=is_staff, my_reader=my_reader,
+                           book_stat=book_stat, reader_stat=reader_stat, book_hist=book_hist, isbn=isbn)
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("APP_PORT", "5000"))
     app.run(host="127.0.0.1", port=port, debug=False)

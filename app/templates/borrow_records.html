@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}借阅记录综合查询{% endblock %}
+{% block body %}
+<h2 class="page-title">借阅记录综合查询</h2>
+<div class="sub">{% if is_staff %}支持按读者、读者类别、部门班级、时间段、是否超期等多条件精准/模糊组合查询。{% else %}读者登录后自动锁定，仅显示本人借阅记录。{% endif %}</div>
+
+<form class="filter" method="get" action="{{ url_for('borrow_records') }}">
+  {% if is_staff %}
+  <input type="text" name="kw" value="{{ kw }}" placeholder="读者姓名 / 书名 / 条码 / ISBN" style="width:220px">
+  <input type="text" name="reader_id" value="{{ reader_id }}" placeholder="读者编号精确匹配" style="width:170px">
+  <select name="status">
+    <option value="">全部状态</option>
+    {% for s in ['借出','已还','逾期'] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <input type="date" name="date_from" value="{{ dfrom }}" title="借出日期起">
+  <input type="date" name="date_to" value="{{ dto }}" title="借出日期止">
+  <button class="btn btn-primary" type="submit">查询</button>
+  <a class="btn" href="{{ url_for('borrow_records') }}">重置</a>
+</form>
+
+<div class="card" style="padding:0; overflow:auto">
+<table class="tbl">
+  <tr><th>借阅号</th><th>读者</th><th>读者类别</th><th>部门/班级</th><th>书名</th><th>条码</th><th>借出</th><th>应还</th><th>实还</th><th>续借</th><th>状态</th><th>超期天数</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.borrow_id }}</td>
+    <td>{{ r.reader_name }} <span class="muted mono">({{ r.reader_id }})</span></td>
+    <td>{{ r.type_name }}</td>
+    <td>{{ r.dept or '-' }}{% if r.class_name %} / {{ r.class_name }}{% endif %}</td>
+    <td>{{ r.book_title }}</td>
+    <td class="mono">{{ r.barcode }}</td>
+    <td>{{ r.borrow_date }}</td>
+    <td>{{ r.due_date }}</td>
+    <td>{{ r.return_date or '-' }}</td>
+    <td>{{ r.renew_count }}</td>
+    <td><span class="badge {{ borrow_status_class(r.status) }}">{{ r.status }}</span></td>
+    <td>{% if r.overdue_days > 0 %}<span class="b-red">{{ r.overdue_days }}</span>{% else %}0{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="12" class="muted">没有符合条件的借阅记录</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="pager">共 {{ rows|length }} 条（最多显示 500 条）。{% if not is_staff %}已按登录身份锁定为本人记录。{% endif %}</div>
+{% endblock %}

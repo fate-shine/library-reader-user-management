@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}预约管理{% endblock %}
+{% block body %}
+<h2 class="page-title">图书预约管理</h2>
+<div class="sub">同一读者同一书目仅允许一条有效预约；按申请先后自动排队（priority 小者优先）。到书后由编目/流通在保留期（reserve_keep_days）内通知取书，超期未取自动释放并顺延下一位。读者可自助预约与取消本人预约，管理员可代办与统一释放过期预约。</div>
+
+{% if is_staff %}
+<div class="grid g2">
+  <div class="card">
+    <h3>登记预约（管理员代办）</h3>
+    <form class="filter" method="post" action="{{ url_for('borrow_reserve_new') }}">
+      <select name="reader_id" required style="max-width:170px">
+        <option value="">选择读者</option>
+        {% for r in readers %}<option value="{{ r.reader_id }}">{{ r.reader_id }} {{ r.reader_name }}</option>{% endfor %}
+      </select>
+      <select name="isbn" required style="max-width:260px">
+        <option value="">选择书目</option>
+        {% for b in books %}<option value="{{ b.isbn }}">{{ b.title }}（{{ b.isbn }}）</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary" type="submit">提交预约</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>预约维护</h3>
+    <form class="inline-form" method="post" action="{{ url_for('borrow_reserve_release') }}">
+      <button class="btn" type="submit">释放超期未取预约</button>
+    </form>
+    <p class="muted" style="margin:6px 0 0">将「已通知待取」且超过取书截止日的预约置为超期失效，释放被保留的单册回架，并顺延通知下一位排队读者（数据库同时配置了每日定时事件自动执行）。</p>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <h3>我的预约（读者自助）</h3>
+  <form class="filter" method="post" action="{{ url_for('borrow_reserve_new') }}">
+    <select name="isbn" required style="max-width:320px">
+      <option value="">选择要预约的书目</option>
+      {% for b in books %}<option value="{{ b.isbn }}">{{ b.title }}（{{ b.isbn }}）</option>{% endfor %}
+    </select>
+    <button class="btn btn-primary" type="submit">预约该书</button>
+  </form>
+  <p class="muted" style="margin:6px 0 0">提交时校验：证有效、无超期未还、无未缴罚款、未超预约上限、不重复预约同一书目。到书后请在保留期内办理借阅，逾期自动释放。</p>
+</div>
+{% endif %}
+
+<form class="filter" method="get" action="{{ url_for('borrow_reserve') }}">
+  {% if is_staff %}
+  <input type="text" name="kw" value="{{ kw }}" placeholder="题名 / ISBN / 读者 / 条码" style="width:220px">
+  <select name="status">
+    <option value="">全部状态</option>
+    {% for k, v in [('WAITING','排队中'),('NOTIFIED','已通知待取'),('PICKED','已取书'),('EXPIRED','超期失效'),('CANCELLED','已取消')] %}
+    <option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  <button class="btn btn-primary" type="submit">查询</button>
+  <a class="btn" href="{{ url_for('borrow_reserve') }}">重置</a>
+</form>
+
+<div class="card" style="padding:0; overflow:auto">
+<table class="tbl">
+  <tr><th>预约号</th><th>顺位</th><th>读者</th><th>书目</th><th>申请日期</th><th>状态</th><th>分配条码</th><th>通知日期</th><th>取书截止</th><th>操作</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.reserve_id }}</td>
+    <td>{{ r.priority }}</td>
+    <td>{{ r.reader_name }} <span class="muted mono">({{ r.reader_id }})</span></td>
+    <td>{{ r.title }} <span class="muted mono">{{ r.isbn }}</span></td>
+    <td>{{ r.apply_date }}</td>
+    <td><span class="badge {{ reserve_status_class(r.status) }}">{{ reserve_status_name(r.status) }}</span></td>
+    <td class="mono">{{ r.barcode or '-' }}</td>
+    <td>{{ r.notify_date or '-' }}</td>
+    <td>{{ r.due_date or '-' }}</td>
+    <td class="act">
+      {% if r.status in ('WAITING','NOTIFIED') %}
+      <form class="inline-form" method="post" action="{{ url_for('borrow_reserve_cancel', rid=r.reserve_id) }}">
+        <button class="btn btn-sm" type="submit" onclick="return confirm('确认取消该预约？');">取消</button>
+      </form>
+      {% else %}<span class="muted">-</span>{% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="10" class="muted">没有符合条件的预约记录</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="pager">共 {{ rows|length }} 条。{% if is_staff %}管理员可见全部预约；{% else %}读者仅可见本人预约；{% endif %}「已通知待取」的预约须在取书截止日前办理借阅，逾期自动释放并顺延。</div>
+{% endblock %}
