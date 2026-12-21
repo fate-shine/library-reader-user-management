@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == 'new' %}新增书目{% else %}编辑书目{% endif %}{% endblock %}
+{% block body %}
+<h2 class="page-title">{% if mode == 'new' %}新增书目{% else %}编辑书目{% endif %}</h2>
+<div class="sub"><a href="{{ url_for('catalog_books') }}">← 返回书目列表</a>{% if mode == 'edit' %} · <a href="{{ url_for('catalog_book_detail', isbn=book.isbn) }}">查看馆藏</a>{% endif %}</div>
+
+<div class="card" style="max-width:640px;">
+  <form method="post">
+    <div class="form-row"><label>ISBN（13 位，可含连接符）<span style="color:#cf222e">*</span></label>
+      <input type="text" name="isbn" value="{{ book.isbn if book else '' }}" {% if mode == 'edit' %}readonly{% else %}required{% endif %} placeholder="例如 978-7-04-000110-5">
+      <div class="muted">保存时由存储过程 fn_normalize_isbn 规范化并校验校验位（fn_isbn13_valid）；同一 ISBN 再次保存视为修改已有书目。</div>
+    </div>
+    <div class="form-row"><label>题名<span style="color:#cf222e">*</span></label>
+      <input type="text" name="title" value="{{ book.title if book else '' }}" required></div>
+    <div class="form-row"><label>作者 / 编者</label>
+      <input type="text" name="author" value="{{ book.author or '' if book else '' }}"></div>
+    <div class="form-row"><label>出版社</label>
+      <input type="text" name="publisher" value="{{ book.publisher or '' if book else '' }}"></div>
+    <div class="form-row"><label>出版日期</label>
+      <input type="date" name="pub_date" value="{% if book and book.pub_date %}{{ book.pub_date.strftime('%Y-%m-%d') if book.pub_date.strftime is defined else book.pub_date }}{% endif %}"></div>
+    <div class="form-row"><label>中图法分类<span style="color:#cf222e">*</span></label>
+      <select name="category_code" required>
+        <option value="">请选择分类</option>
+        {% for c in cats %}<option value="{{ c.category_code }}" {% if book and book.category_code == c.category_code %}selected{% endif %}>{{ '　' * c.depth }}{{ c.category_code }} {{ c.category_name }}</option>{% endfor %}
+      </select></div>
+    <div class="form-row"><label>定价（元）<span style="color:#cf222e">*</span></label>
+      <input type="number" name="price" min="0" step="0.01" value="{{ book.price if book and book.price is not none else '' }}" required>
+      <div class="muted">损坏赔偿 = 定价 × 损坏比例，丢失赔偿 = 定价 × 丢失比例（见读者管理模块的处罚规则）。</div></div>
+    <div class="form-row"><label>内容简介</label>
+      <textarea name="summary" rows="3" style="width:100%;max-width:520px">{{ book.summary or '' if book else '' }}</textarea></div>
+    <button class="btn btn-primary" type="submit">{% if mode == 'new' %}保存并登记书目{% else %}保存修改{% endif %}</button>
+    <a class="btn" href="{{ url_for('catalog_books') }}">取消</a>
+  </form>
+</div>
+{% endblock %}

@@ -11,6 +11,15 @@
   <div class="stat orange"><div class="num">{{ stats.type_cnt }}</div><div class="lbl">读者类型 · {{ stats.role_cnt }} 个角色 · {{ stats.tag_cnt }} 个标签</div></div>
 </div>
 
+{% if catalog %}
+<div class="grid g4" style="margin-top:12px;">
+  <div class="stat"><div class="num">{{ catalog.copy_cnt }}</div><div class="lbl">馆藏总册数 · {{ catalog.title_cnt }} 种书目</div></div>
+  <div class="stat green"><div class="num">{{ catalog.on_shelf }}</div><div class="lbl">在架可借册数</div></div>
+  <div class="stat"><div class="num">{{ catalog.borrowed }}</div><div class="lbl">借出册数（borrow_record 借出/逾期）</div></div>
+  <div class="stat orange"><div class="num">{{ catalog.pending }}</div><div class="lbl">待处理（待入库/待上架/待修复）· 待通知预约 {{ catalog.waiting_reserve }}</div></div>
+</div>
+{% endif %}
+
 <div class="grid g2" style="margin-top:16px;">
   <div class="card">
     <h3>读者类型分布（正常读者）</h3>

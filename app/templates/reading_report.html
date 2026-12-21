@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}借阅排行与推荐{% endblock %}
+{% block body %}
+<style>
+.bar-row {display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}
+.bar-label {width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track {flex:1;background:#f0f3f7;border-radius:3px;height:16px;overflow:hidden}
+.bar-fill {height:16px;background:#3478c9;min-width:0}
+.bar-fill.purple {background:#8250df}
+.bar-val {width:110px;text-align:right;color:#57606a;font-size:12px}
+@media print {.sidebar,.topbar,.no-print{display:none!important}.main{margin:0!important}.card{break-inside:avoid}}
+</style>
+<h2 class="page-title">借阅排行与读者聚类推荐</h2>
+<div class="sub">基于流通接口表 borrow_record 的历史借阅记录：统计图书借阅畅销排行；按读者借阅的分类偏好与累计借阅频次生成聚类标签，并在偏好大类内推荐该读者尚未借过的热门书目（每位读者最多 3 条）。</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>图书借阅畅销排行 TOP 10</h3>
+    {% for r in rank %}
+    <div class="bar-row">
+      <span class="bar-label" title="{{ r.title }}">{{ loop.index }}. {{ r.title }}</span>
+      <span class="bar-track"><span class="bar-fill" style="display:block;width:{{ (r.borrow_cnt * 100 / max_borrow)|round(2) if max_borrow else 0 }}%"></span></span>
+      <span class="bar-val">{{ r.borrow_cnt }} 次 / {{ r.reader_cnt }} 人</span>
+    </div>
+    {% else %}<span class="muted">暂无借阅记录</span>{% endfor %}
+    <p class="muted" style="margin-bottom:0">口径：按书名匹配书目的借出记录总册次（含已还、在借、逾期），借出次数相同时名次并列（RANK）。</p>
+  </div>
+  <div class="card">
+    <h3>读者聚类标签分布</h3>
+    {% for c in cluster_summary %}
+    <div class="bar-row">
+      <span class="bar-label" title="{{ c.cluster_tag }}">{{ c.cluster_tag }}</span>
+      <span class="bar-track"><span class="bar-fill purple" style="display:block;width:{{ (c.reader_cnt * 100 / max_cluster_cnt)|round(2) if max_cluster_cnt else 0 }}%"></span></span>
+      <span class="bar-val">{{ c.reader_cnt }} 人 · 均 {{ c.avg_borrow }} 次</span>
+    </div>
+    {% else %}<span class="muted">暂无读者借阅数据</span>{% endfor %}
+    <p class="muted" style="margin-bottom:0">聚类规则：主导分类偏好（借阅册次占比最高的一级大类）+ 借阅频次（累计 ≥6 册次为高频、3~5 为中频、1~2 为低频）。</p>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card" style="padding:0; overflow:auto">
+    <h3 style="padding:14px 18px 0;border-left:none">图书借阅畅销排行（TOP 10 明细）</h3>
+    <table class="tbl" style="margin-top:10px">
+      <tr><th>名次</th><th>书名</th><th>作者</th><th>分类</th><th>借出册次</th><th>借阅读者数</th><th>ISBN</th></tr>
+      {% for r in rank %}
+      <tr>
+        <td><span class="badge {{ 'b-red' if loop.index <= 3 else 'b-gray' }}">{{ loop.index }}</span></td>
+        <td><a href="{{ url_for('catalog_book_detail', isbn=r.isbn) }}"><b>{{ r.title }}</b></a></td>
+        <td>{{ r.author or '-' }}</td>
+        <td><span class="badge b-blue">{{ r.category_code }}</span> <span class="muted">{{ r.category_name }}</span></td>
+        <td>{{ r.borrow_cnt }}</td><td>{{ r.reader_cnt }}</td>
+        <td class="mono muted">{{ r.isbn }}</td>
+      </tr>
+      {% else %}<tr><td colspan="7" class="muted">暂无借阅记录</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="card" style="padding:0; overflow:auto">
+    <h3 style="padding:14px 18px 0;border-left:none">读者聚类标签明细（{{ clusters|length }} 人）</h3>
+    <table class="tbl" style="margin-top:10px">
+      <tr><th>读者</th><th>聚类标签</th><th>偏好大类</th><th>偏好占比</th><th>累计借阅</th><th>按频次分层</th></tr>
+      {% for c in clusters %}
+      <tr>
+        <td>{{ c.reader_name }} <span class="muted mono">{{ c.reader_id }}</span></td>
+        <td><span class="badge b-purple">{{ c.cluster_label }}</span></td>
+        <td>{{ c.top_code }} {{ c.top_name }}</td>
+        <td>{{ '%.2f'|format(c.pref_share) }}%（{{ c.top_borrow_cnt }} 册次）</td>
+        <td>{{ c.total_cnt }} 册次</td>
+        <td><span class="badge {{ 'b-red' if c.freq_level == '高频' else ('b-orange' if c.freq_level == '中频' else 'b-gray') }}">{{ c.freq_level }}</span></td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="muted">暂无读者借阅数据</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="card" style="padding:0; overflow:auto">
+  <h3 style="padding:14px 18px 0;border-left:none">读者推荐结果（每位读者按偏好大类推荐未借过的热门书目）</h3>
+  <table class="tbl" style="margin-top:10px">
+    <tr><th>读者</th><th>聚类标签</th><th>推荐序号</th><th>推荐书目</th><th>分类</th><th>热度（全书目借出册次）</th></tr>
+    {% for r in recs %}
+      {% for it in r["items"] %}
+      <tr>
+        {% if loop.first %}
+        <td rowspan="{{ r['items']|length }}">{{ r.reader_name }} <span class="muted mono">{{ r.reader_id }}</span></td>
+        <td rowspan="{{ r['items']|length }}"><span class="badge b-purple">{{ r.cluster_tag }}</span></td>
+        {% endif %}
+        <td>{{ it.rec_no }}</td>
+        <td><a href="{{ url_for('catalog_book_detail', isbn=it.isbn) }}">{{ it.title }}</a> <span class="muted">{{ it.author or '' }}</span></td>
+        <td><span class="badge b-blue">{{ it.category_code }}</span> <span class="muted">{{ it.category_name }}</span></td>
+        <td>{{ it.hot_score }} 次</td>
+      </tr>
+      {% endfor %}
+    {% else %}
+    <tr><td colspan="6" class="muted">暂无推荐结果（需要有借阅记录且偏好大类中存在该读者未借过的书目）</td></tr>
+    {% endfor %}
+  </table>
+  <div class="pager" style="padding:0 18px 12px">推荐口径：在与读者偏好一级大类相同的书目中，按书目借阅热度降序选取该读者尚未借过的前 3 种；数据随借阅记录实时变化。</div>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}操作日志{% endblock %}
+{% block body %}
+<h2 class="page-title">公共操作日志</h2>
+<div class="sub">系统自动记录各模块的操作人、动作、对象与结果；日志只能追加，数据库触发器禁止修改和删除，供系统管理员定期审查。</div>
+
+<form class="filter" method="get" action="{{ url_for('oplog') }}">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="动作 / 对象类型 / 对象键 / 操作人 / 摘要" style="width:260px">
+  <select name="result">
+    <option value="">全部结果</option>
+    <option value="SUCCESS" {% if result == 'SUCCESS' %}selected{% endif %}>成功</option>
+    <option value="FAIL" {% if result == 'FAIL' %}selected{% endif %}>失败</option>
+  </select>
+  <label>从 <input type="date" name="date_from" value="{{ dfrom }}"></label>
+  <label>至 <input type="date" name="date_to" value="{{ dto }}"></label>
+  <button class="btn btn-primary" type="submit">查询</button>
+  <a class="btn" href="{{ url_for('oplog') }}">重置</a>
+</form>
+
+<div class="card" style="padding:0; overflow:auto">
+<table class="tbl">
+  <tr><th>日志号</th><th>时间</th><th>操作人</th><th>动作</th><th>对象类型</th><th>对象键</th><th>结果</th><th>摘要</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.log_id }}</td>
+    <td style="white-space:nowrap">{{ r.op_time.strftime('%Y-%m-%d %H:%M:%S') if r.op_time and r.op_time.strftime is defined else r.op_time }}</td>
+    <td>{{ r.actor_name }} <span class="muted">#{{ r.user_id }}</span></td>
+    <td>{{ r.action }}</td>
+    <td>{{ r.object_type or '-' }}</td>
+    <td class="mono">{{ r.object_key or '-' }}</td>
+    <td><span class="badge {{ 'b-green' if r.result == 'SUCCESS' else 'b-red' }}">{{ '成功' if r.result == 'SUCCESS' else '失败' }}</span></td>
+    <td class="muted">{{ r.detail or '-' }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">没有符合条件的操作日志</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="pager">最多显示最近 200 条；完整历史请结合备份恢复制度归档审查。</div>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}馆藏单册{% endblock %}
+{% block body %}
+<h2 class="page-title">馆藏单册</h2>
+<div class="sub">状态流转：待入库 →（确认入库）→ 待上架 →（上架，校验架位容量）→ 在架 →（移架 / 下架 / 注销）；借出、预约保留由流通业务写入；仅“在架”占实际架位。</div>
+
+<form class="filter" method="get" action="{{ url_for('catalog_copies') }}">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="馆藏条码 / 题名 / ISBN" style="width:220px">
+  <select name="status">
+    <option value="">全部状态</option>
+    {% for code, name, cls in copy_statuses %}<option value="{{ code }}" {% if status == code %}selected{% endif %}>{{ name }}（{{ code }}）</option>{% endfor %}
+  </select>
+  <select name="category" style="width:230px">
+    <option value="">全部分类（含下级）</option>
+    {% for c in cats %}<option value="{{ c.category_code }}" {% if cat == c.category_code %}selected{% endif %}>{{ '　' * c.depth }}{{ c.category_code }} {{ c.category_name }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" type="submit">筛选</button>
+  <a class="btn" href="{{ url_for('catalog_copies') }}">重置</a>
+  <span style="flex:1"></span>
+  <a class="btn" href="{{ url_for('catalog_search') }}">馆藏检索</a>
+</form>
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>馆藏条码</th><th>题名</th><th>分类</th><th>状态</th><th>当前架位</th><th>入库日期</th><th>备注</th><th>操作</th></tr>
+  {% for c in rows %}
+  <tr>
+    <td class="mono"><b>{{ c.barcode }}</b></td>
+    <td><a href="{{ url_for('catalog_book_detail', isbn=c.isbn) }}">{{ c.title }}</a></td>
+    <td><span class="badge b-blue">{{ c.category_code }}</span> <span class="muted">{{ c.category_name }}</span></td>
+    <td><span class="badge {{ copy_status_class(c.status) }}">{{ copy_status_name(c.status) }}</span></td>
+    <td class="mono">{{ c.shelf_code or '-' }}{% if c.area_name %} <span class="muted">{{ c.area_name }}</span>{% endif %}</td>
+    <td>{{ c.entry_date }}</td>
+    <td class="muted">{{ c.remark or '-' }}</td>
+    <td class="act">
+      {% if 'stock:manage' in g.perms %}
+        {% if c.status == 'PENDING_STORAGE' %}
+        <form class="inline-form" method="post" action="{{ url_for('catalog_copy_confirm', barcode=c.barcode) }}">
+          <button class="btn btn-sm btn-primary" type="submit">确认入库</button>
+        </form>
+        {% endif %}
+
+        {% if c.status == 'PENDING_SHELF' %}
+        <form class="inline-form" method="post" action="{{ url_for('catalog_copy_put_on', barcode=c.barcode) }}">
+          <select name="shelf_code" required style="padding:2px 4px;font-size:12px;max-width:130px">
+            <option value="">选择架位</option>
+            {% for s in shelves %}<option value="{{ s.shelf_code }}">{{ s.shelf_code }}（余 {{ s.remaining }}）</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-primary" type="submit">上架</button>
+        </form>
+        {% endif %}
+
+        {% if c.status == 'ON_SHELF' %}
+        <form class="inline-form" method="post" action="{{ url_for('catalog_copy_move', barcode=c.barcode) }}">
+          <select name="shelf_code" required style="padding:2px 4px;font-size:12px;max-width:130px">
+            <option value="">移架到…</option>
+            {% for s in shelves %}<option value="{{ s.shelf_code }}">{{ s.shelf_code }}（余 {{ s.remaining }}）</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm" type="submit">移架</button>
+        </form>
+        <form class="inline-form" method="post" action="{{ url_for('catalog_copy_take_off', barcode=c.barcode) }}" onsubmit="return confirm('确认下架单册 {{ c.barcode }}？');">
+          <input type="hidden" name="remark" value="馆员下架">
+          <button class="btn btn-sm btn-warn" type="submit">下架</button>
+        </form>
+        {% endif %}
+
+        {% if c.status not in ('BORROWED', 'RESERVED', 'REMOVED') %}
+        <form class="inline-form" method="post" action="{{ url_for('catalog_copy_remove', barcode=c.barcode) }}" onsubmit="return confirm('确认注销单册 {{ c.barcode }}？注销后不可恢复。');">
+          <input type="hidden" name="reason" value="馆藏注销">
+          <button class="btn btn-sm btn-danger" type="submit">注销</button>
+        </form>
+        {% endif %}
+      {% endif %}
+      <a class="btn btn-sm" href="{{ url_for('catalog_copy_detail', barcode=c.barcode) }}">档案</a>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">没有符合条件的馆藏单册</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="pager">共 {{ rows|length }} 册（操作按钮按单册当前状态显示；借出/预约保留的单册须先由流通业务归还或取消保留）</div>
+{% endblock %}

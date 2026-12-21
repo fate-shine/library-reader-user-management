@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}中图法分类{% endblock %}
+{% block body %}
+<h2 class="page-title">中图法分类</h2>
+<div class="sub">维护《中国图书馆分类法》分类层级：一级大类 A–Z，细分如 TP311.13（数据库）。被下级分类、书目、借阅规则或借阅历史引用的分类不可删除。</div>
+
+{% if 'catalog:manage' in g.perms %}
+<div class="card">
+  <h3>新增分类</h3>
+  <form method="post" action="{{ url_for('catalog_category_add') }}" class="filter" style="margin-bottom:0">
+    <input type="text" name="code" placeholder="分类号，如 TP311.13" required style="width:150px">
+    <input type="text" name="name" placeholder="分类名称" required style="width:200px">
+    <select name="parent" style="width:260px">
+      <option value="">（无上级，作为一级大类）</option>
+      {% for p in rows %}<option value="{{ p.category_code }}">{{ '　' * p.depth }}{{ p.category_code }} {{ p.category_name }}</option>{% endfor %}
+    </select>
+    <input type="text" name="description" placeholder="类目说明（选填）" style="width:200px">
+    <button class="btn btn-primary" type="submit">新增分类</button>
+  </form>
+  <div class="muted" style="margin-top:6px">分类号格式：大写字母开头，只含字母、数字和小数点；层级由上级自动计算，分类号创建后不可修改。</div>
+</div>
+{% endif %}
+
+<div class="card" style="padding:0; overflow:auto;">
+<table class="tbl">
+  <tr><th>分类号</th><th>分类名称</th><th>层级</th><th>书目种数</th><th>馆藏册数</th><th>在架可借</th><th>借出</th><th>其他</th><th>说明</th>{% if 'catalog:manage' in g.perms %}<th>操作</th>{% endif %}</tr>
+  {% for c in rows %}
+  <tr>
+    <td class="mono"><b>{{ c.category_code }}</b></td>
+    <td>{% if c.depth %}<span class="muted">{{ '　' * c.depth }}└ </span>{% endif %}{{ c.category_name }}</td>
+    <td>{{ c.cls_level }}</td>
+    <td>{{ c.title_cnt }}</td>
+    <td>{{ c.total_copies }}</td>
+    <td>{{ c.on_shelf }}</td>
+    <td>{{ c.borrowed }}</td>
+    <td>{{ c.other_copies }}</td>
+    <td class="muted">{{ c.description or '-' }}</td>
+    {% if 'catalog:manage' in g.perms %}
+    <td class="act">
+      <a class="btn btn-sm" href="{{ url_for('catalog_category_edit', code=c.category_code) }}">编辑</a>
+      {% if not c.title_cnt and not c.total_copies %}
+      <form class="inline-form" method="post" action="{{ url_for('catalog_category_delete', code=c.category_code) }}" onsubmit="return confirm('确认删除分类 {{ c.category_code }}？');">
+        <button class="btn btn-sm btn-danger" type="submit">删除</button>
+      </form>
+      {% endif %}
+    </td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table>
+</div>
+<div class="pager">共 {{ rows|length }} 个分类（含一级大类与细分分类）</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}馆藏检索{% endblock %}
+{% block body %}
+<h2 class="page-title">馆藏检索</h2>
+<div class="sub">支持按书名、作者、ISBN、馆藏条码、分类（含下级类目）组合检索，并显示每册的在架 / 借出 / 预约保留等状态与所在分区、书架、层。</div>
+
+<form class="filter" method="get" action="{{ url_for('catalog_search') }}">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="书名 / 作者 / ISBN / 馆藏条码" style="width:250px">
+  <select name="category" style="width:230px">
+    <option value="">全部分类（含下级）</option>
+    {% for c in cats %}<option value="{{ c.category_code }}" {% if cat == c.category_code %}selected{% endif %}>{{ '　' * c.depth }}{{ c.category_code }} {{ c.category_name }}</option>{% endfor %}
+  </select>
+  <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" name="available" value="1" {% if only_avail %}checked{% endif %}> 仅看有在架可借</label>
+  <button class="btn btn-primary" type="submit">检索</button>
+  <a class="btn" href="{{ url_for('catalog_search') }}">重置</a>
+</form>
+
+{% for b in books %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <div>
+      <div style="font-size:16px;font-weight:bold">
+        <a href="{{ url_for('catalog_book_detail', isbn=b.isbn) }}">{{ b.title }}</a>
+        <span class="badge b-blue" style="margin-left:6px">{{ b.category_code }} {{ b.category_name }}</span>
+      </div>
+      <div class="muted" style="margin-top:4px">
+        {{ b.author or '作者未著录' }} · {{ b.publisher or '出版社未著录' }}{% if b.pub_date %} · {{ b.pub_date }}{% endif %} · ISBN <span class="mono">{{ b.isbn }}</span>{% if b.price is not none %} · 定价 ¥{{ '%.2f'|format(b.price) }}{% endif %}
+      </div>
+    </div>
+    <div style="text-align:right;white-space:nowrap">
+      <span class="badge b-green">在架 {{ b.available_copies }}</span>
+      <span class="badge b-orange">借出 {{ b.borrowed_copies }}</span>
+      <span class="badge b-purple">预约保留 {{ b.reserved_copies }}</span>
+      {% if b.other_copies %}<span class="badge b-gray">其他 {{ b.other_copies }}</span>{% endif %}
+      <div class="muted" style="margin-top:6px">共 {{ b.total_copies }} 册{% if b.shelf_codes %} · 架位 {{ b.shelf_codes }}{% endif %}</div>
+    </div>
+  </div>
+  {% set cps = copies_by_isbn.get(b.isbn, []) %}
+  {% if cps %}
+  <table class="tbl" style="margin-top:10px">
+    <tr><th>馆藏条码</th><th>状态</th><th>分区</th><th>架位（区-架-层）</th><th>馆内位置</th><th>入库日期</th><th>备注</th></tr>
+    {% for cp in cps %}
+    <tr>
+      <td class="mono">
+        {% if 'book:view' in g.perms and ('stock:manage' in g.perms or 'catalog:manage' in g.perms) %}<a href="{{ url_for('catalog_copy_detail', barcode=cp.barcode) }}">{{ cp.barcode }}</a>{% else %}{{ cp.barcode }}{% endif %}
+      </td>
+      <td><span class="badge {{ copy_status_class(cp.status) }}">{{ copy_status_name(cp.status) }}</span></td>
+      <td>{% if cp.area_name %}{{ cp.area_name }} <span class="muted">({{ cp.area_code }})</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="mono">{{ cp.shelf_code or '-' }}</td>
+      <td class="muted">{{ cp.location or '-' }}</td>
+      <td>{{ cp.entry_date or '-' }}</td>
+      <td class="muted">{{ cp.remark or '-' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <div class="muted" style="margin-top:8px">该书目暂无馆藏单册记录</div>
+  {% endif %}
+</div>
+{% else %}
+<div class="card muted">没有检索到符合条件的书目，请调整关键词或分类条件。</div>
+{% endfor %}
+<div class="pager">共命中 {{ books|length }} 种书目（最多显示 100 种）。架位编码规则：区编码-架号-层号，例如 D-03-1 表示 D 区 3 号书架第 1 层。</div>
+{% endblock %}

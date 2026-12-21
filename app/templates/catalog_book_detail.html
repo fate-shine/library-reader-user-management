@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ book.title }}{% endblock %}
+{% block body %}
+<h2 class="page-title">{{ book.title }}</h2>
+<div class="sub"><a href="{{ url_for('catalog_books') }}">← 返回书目列表</a> · ISBN <span class="mono">{{ book.isbn }}</span> · {{ book.category_code }} {{ book.category_name }}</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>书目信息</h3>
+    <div class="kv">
+      <div class="k">ISBN</div><div class="mono">{{ book.isbn }}</div>
+      <div class="k">题名</div><div><b>{{ book.title }}</b></div>
+      <div class="k">作者</div><div>{{ book.author or '-' }}</div>
+      <div class="k">出版社</div><div>{{ book.publisher or '-' }} · {{ book.pub_date or '-' }}</div>
+      <div class="k">分类</div><div><span class="badge b-blue">{{ book.category_code }}</span> {{ book.category_name }}（第 {{ book.cls_level }} 级）</div>
+      <div class="k">定价</div><div>{% if book.price is not none %}¥ {{ '%.2f'|format(book.price) }}{% else %}-{% endif %}</div>
+      <div class="k">简介</div><div class="muted">{{ book.summary or '-' }}</div>
+    </div>
+    {% if 'book:manage' in g.perms %}
+    <div style="margin-top:12px"><a class="btn btn-sm" href="{{ url_for('catalog_book_edit', isbn=book.isbn) }}">编辑书目</a></div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>馆藏概况</h3>
+    <div class="grid g3">
+      <div class="stat"><div class="num">{{ book.total_copies }}</div><div class="lbl">馆藏总册数</div></div>
+      <div class="stat green"><div class="num">{{ book.available_copies }}</div><div class="lbl">在架可借</div></div>
+      <div class="stat"><div class="num">{{ book.borrowed_copies }}</div><div class="lbl">借出</div></div>
+    </div>
+    <div class="kv" style="margin-top:12px">
+      <div class="k">预约保留</div><div>{{ book.reserved_copies }} 册</div>
+      <div class="k">其他状态</div><div>{{ book.other_copies }} 册（待入库/待上架/待修复/丢失/注销）</div>
+      <div class="k">在架架位</div><div class="mono">{{ book.shelf_codes or '暂无' }}</div>
+    </div>
+    {% if 'catalog:manage' in g.perms %}
+    <hr class="sep">
+    <form method="post" action="{{ url_for('catalog_book_add_copies', isbn=book.isbn) }}" id="add-copy">
+      <div class="filter" style="margin-bottom:0">
+        <label>登记馆藏册数 <input type="number" name="count" value="1" min="1" max="20" style="width:70px" required></label>
+        <input type="text" name="remark" placeholder="备注（选填）" style="width:160px">
+        <button class="btn btn-primary" type="submit">登记馆藏 → 待入库</button>
+      </div>
+      <div class="muted" style="margin-top:6px">按年份顺序加锁分配馆藏号（CP-年份-六位序号），单次 1~20 册；新登记单册为“待入库”，需确认入库后才可上架。</div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="padding:0; overflow:auto;">
+  <div style="padding:14px 18px 0"><h3>馆藏单册（{{ copies|length }} 册）</h3></div>
+  <table class="tbl">
+    <tr><th>馆藏条码</th><th>状态</th><th>当前架位</th><th>分区</th><th>入库日期</th><th>备注</th><th>操作</th></tr>
+    {% for cp in copies %}
+    <tr>
+      <td class="mono"><b>{{ cp.barcode }}</b></td>
+      <td><span class="badge {{ copy_status_class(cp.status) }}">{{ copy_status_name(cp.status) }}</span></td>
+      <td class="mono">{{ cp.shelf_code or '-' }}</td>
+      <td>{{ cp.area_name or '-' }}</td>
+      <td>{{ cp.entry_date }}</td>
+      <td class="muted">{{ cp.remark or '-' }}</td>
+      <td class="act"><a class="btn btn-sm" href="{{ url_for('catalog_copy_detail', barcode=cp.barcode) }}">档案</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">此书目尚未登记馆藏单册{% if 'catalog:manage' in g.perms %}，请在上方“登记馆藏”{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card" style="padding:0; overflow:auto;">
+  <div style="padding:14px 18px 0"><h3>预约排队（{{ reservations|length }} 条）</h3></div>
+  <table class="tbl">
+    <tr><th>预约号</th><th>读者</th><th>申请日期</th><th>优先级</th><th>状态</th><th>分配单册</th><th>取书截止</th></tr>
+    {% for rv in reservations %}
+    <tr>
+      <td>{{ rv.reserve_id }}</td>
+      <td>{{ rv.reader_name }} <span class="muted mono">{{ rv.reader_id }}</span></td>
+      <td>{{ rv.apply_date }}</td>
+      <td>{{ rv.priority }}</td>
+      <td><span class="badge {% if rv.status == 'WAITING' %}b-orange{% elif rv.status == 'NOTIFIED' %}b-blue{% elif rv.status == 'PICKED' %}b-green{% else %}b-gray{% endif %}">{{ rv.status }}</span></td>
+      <td class="mono">{{ rv.barcode or '-' }}</td>
+      <td>{{ rv.due_date or '-' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">暂无预约</td></tr>
+    {% endfor %}
+  </table>
+  <div class="pager" style="padding:0 18px 12px">到书分配与通知请前往 {% if 'stock:manage' in g.perms %}<a href="{{ url_for('catalog_reservations') }}">预约到书通知</a>{% else %}预约到书通知{% endif %}</div>
+</div>
+{% endblock %}

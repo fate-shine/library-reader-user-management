@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}馆藏统计与流通率{% endblock %}
+{% block body %}
+<style>
+.bar-row {display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}
+.bar-label {width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track {flex:1;background:#f0f3f7;border-radius:3px;height:16px;overflow:hidden}
+.bar-fill {height:16px;background:#3478c9;min-width:0}
+.bar-fill.green {background:#2da44e}
+.bar-fill.orange {background:#d47a1e}
+.bar-val {width:110px;text-align:right;color:#57606a;font-size:12px}
+.print-button {}
+@media print {.sidebar,.topbar,.filter,.print-button,.no-print{display:none!important}.main{margin:0!important}.card{break-inside:avoid}}
+</style>
+<h2 class="page-title">馆藏统计与流通率</h2>
+<div class="sub">按中国图书馆分类法统计馆藏数量与分布；按真实自然月对比借出册次、可流通馆藏与流通率（以册为基础，分母取月初/月末馆藏快照的在架可流通册数），并计算环比与同比。</div>
+
+<form class="filter" method="get">
+  <label>开始月份 <input type="month" name="start" value="{{ start }}" required></label>
+  <label>结束月份 <input type="month" name="end" value="{{ end }}" required></label>
+  <button class="btn btn-primary" type="submit">查询</button>
+  <button class="btn print-button" type="button" onclick="window.print()">打印报表</button>
+  <span style="flex:1"></span>
+  <span class="muted">统计区间 {{ start }} 至 {{ end }}</span>
+</form>
+
+<div class="grid g4">
+  <div class="stat"><div class="num">{{ total_row.title_cnt or 0 }}</div><div class="lbl">书目种数</div></div>
+  <div class="stat"><div class="num">{{ total_row.total_copies or 0 }}</div><div class="lbl">馆藏总册数</div></div>
+  <div class="stat green"><div class="num">{{ total_row.on_shelf or 0 }}</div><div class="lbl">在架可借</div></div>
+  <div class="stat orange"><div class="num">{{ total_row.borrowed or 0 }}</div><div class="lbl">借出在外</div></div>
+</div>
+<div class="grid g4" style="margin-top:12px">
+  <div class="stat"><div class="num" style="color:#6639ba">{{ total_row.reserved or 0 }}</div><div class="lbl">预约保留</div></div>
+  <div class="stat"><div class="num" style="color:#57606a">{{ total_row.other_copies or 0 }}</div><div class="lbl">其他状态（待入库 / 待上架 / 待修复 / 遗失 / 损坏）</div></div>
+  <div class="stat"><div class="num">{{ hot30|length }}</div><div class="lbl">近 30 天有借阅的分类数</div></div>
+  <div class="stat"><div class="num">{{ area_rows|length }}</div><div class="lbl">馆藏分区数</div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="card">
+    <h3>馆藏分类占比（扇形图·按一级大类）</h3>
+    {% set ns = namespace(acc=0, idx=0) %}
+    {% set palette = ['#1f6feb', '#1a7f37', '#bc4c00', '#8250df', '#cf222e', '#0969da', '#bf3989', '#6e7781', '#2da44e', '#d4a72c'] %}
+    <div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+      <div style="width:170px;height:170px;border-radius:50%;flex:none;background:conic-gradient(
+        {% for t in top %}{% set st = ns.acc %}{% set ns.acc = ns.acc + (t.share or 0) %}{{ palette[ns.idx % palette|length] }} {{ '%.2f'|format(st) }}% {{ '%.2f'|format(ns.acc) }}%,{% set ns.idx = ns.idx + 1 %}{% endfor %} #eaeef2 0);"
+        role="img" aria-label="馆藏一级大类占比扇形图"></div>
+      <div style="flex:1;min-width:220px">
+        {% set ns2 = namespace(idx=0) %}
+        {% for t in top %}
+        <div style="display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0">
+          <span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:{{ palette[ns2.idx % palette|length] }}"></span>
+          <span style="flex:1">{{ t.top_code }} {{ t.top_name }}</span>
+          <span class="muted">{{ t.total_copies }} 册 · {{ '%.2f'|format(t.share) if t.share is not none else '0.00' }}%</span>
+        </div>
+        {% set ns2.idx = ns2.idx + 1 %}
+        {% else %}<span class="muted">暂无馆藏</span>{% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>馆藏分类分布（柱状图·按一级大类册数）</h3>
+    {% for t in top %}
+    <div class="bar-row">
+      <span class="bar-label" title="{{ t.top_code }} {{ t.top_name }}">{{ t.top_code }} {{ t.top_name }}</span>
+      <span class="bar-track"><span class="bar-fill" style="display:block;width:{{ (t.total_copies * 100 / max_total)|round(2) if max_total else 0 }}%"></span></span>
+      <span class="bar-val">{{ t.total_copies }} 册（{{ '%.2f'|format(t.share) if t.share is not none else '0.00' }}%）</span>
+    </div>
+    {% else %}<span class="muted">暂无数据</span>{% endfor %}
+  </div>
+</div>
+
+<div class="card" style="padding:0;overflow:auto">
+  <table class="tbl">
+    <tr><th>一级大类</th><th>书目种数</th><th>馆藏总册数</th><th>占比</th><th>在架</th><th>借出</th><th>预约保留</th><th>其他</th></tr>
+    {% for t in top %}
+    <tr>
+      <td><span class="badge b-blue">{{ t.top_code }}</span> {{ t.top_name }}</td>
+      <td>{{ t.title_cnt }}</td><td>{{ t.total_copies }}</td>
+      <td>{{ ('%.2f%%'|format(t.share)) if t.share is not none else '-' }}</td>
+      <td>{{ t.on_shelf }}</td><td>{{ t.borrowed }}</td><td>{{ t.reserved }}</td><td>{{ t.other_copies }}</td>
+    </tr>
+    {% else %}<tr><td colspan="8" class="muted">暂无馆藏数据</td></tr>{% endfor %}
+    <tr style="font-weight:bold;background:#f8fafc">
+      <td>合计</td><td>{{ total_row.title_cnt or 0 }}</td><td>{{ total_row.total_copies or 0 }}</td><td>100.00%</td>
+      <td>{{ total_row.on_shelf or 0 }}</td><td>{{ total_row.borrowed or 0 }}</td><td>{{ total_row.reserved or 0 }}</td><td>{{ total_row.other_copies or 0 }}</td>
+    </tr>
+  </table>
+</div>
+
+<div class="card" style="padding:0;overflow:auto">
+  <h3 style="padding:14px 18px 0;border-left:none">分类馆藏明细（中图法分类树）</h3>
+  <table class="tbl" style="margin-top:10px">
+    <tr><th>分类号</th><th>分类名称</th><th>层级</th><th>书目种数</th><th>馆藏册数</th><th>在架</th><th>借出</th><th>预约保留</th><th>其他</th></tr>
+    {% for c in cats_tree %}
+    <tr>
+      <td class="mono"><span class="badge b-blue">{{ c.category_code }}</span></td>
+      <td>{{ '　' * c.depth }}{% if c.depth %}<span class="muted">└ </span>{% endif %}{{ c.category_name }}</td>
+      <td>{{ c.cls_level }}</td><td>{{ c.title_cnt }}</td><td>{{ c.total_copies }}</td>
+      <td>{{ c.on_shelf }}</td><td>{{ c.borrowed }}</td><td>{{ c.reserved }}</td><td>{{ c.other_copies }}</td>
+    </tr>
+    {% else %}<tr><td colspan="9" class="muted">暂无分类馆藏数据</td></tr>{% endfor %}
+  </table>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>近 30 天热门借阅分类排行</h3>
+    {% for h in hot30 %}
+    <div class="bar-row">
+      <span class="bar-label">{{ loop.index }}. {{ h.category_code }} {{ h.category_name }}</span>
+      <span class="bar-track"><span class="bar-fill orange" style="display:block;width:{{ (h.cnt * 100 / max_hot)|round(2) if max_hot else 0 }}%"></span></span>
+      <span class="bar-val">{{ h.cnt }} 册次</span>
+    </div>
+    {% else %}<span class="muted">近 30 天没有借阅记录</span>{% endfor %}
+    <p class="muted" style="margin-bottom:0">口径：借阅接口表 borrow_record 中借出日期在最近 30 个自然日内的记录，按图书分类统计借出册次并降序排列。</p>
+  </div>
+  <div class="card">
+    <h3>不同区 · 不同书架层图书分布</h3>
+    <table class="tbl">
+      <tr><th>区</th><th>书架层</th><th>书架数</th><th>层容量</th><th>已占架位</th><th>占用率</th></tr>
+      {% for l in layer_rows %}
+      <tr>
+        <td>{{ l.area_code }} {{ l.area_name }}</td>
+        <td>第 {{ l.layer_no }} 层</td><td>{{ l.shelf_cnt }}</td><td>{{ l.capacity }}</td><td>{{ l.occupied }}</td>
+        <td>{{ ('%.1f%%'|format(l.occupied * 100 / l.capacity)) if l.capacity else '-' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="muted">尚未配置分区与书架</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="card" style="padding:0;overflow:auto">
+  <h3 style="padding:14px 18px 0;border-left:none">各分区馆藏分布</h3>
+  <table class="tbl" style="margin-top:10px">
+    <tr><th>区编码</th><th>分区名称</th><th>热门区</th><th>书架数</th><th>书架总容量</th><th>已上架单册</th><th>在架</th><th>借出</th><th>预约保留</th></tr>
+    {% for a in area_rows %}
+    <tr>
+      <td class="mono"><span class="badge b-blue">{{ a.area_code }}</span></td>
+      <td>{{ a.area_name }}{% if a.is_hot %} <span class="badge b-red">热门</span>{% endif %}</td>
+      <td>{{ '是' if a.is_hot else '否' }}</td><td>{{ a.shelf_cnt }}</td><td>{{ a.capacity }}</td><td>{{ a.occupied }}</td>
+      <td>{{ a.on_shelf }}</td><td>{{ a.borrowed }}</td><td>{{ a.reserved }}</td>
+    </tr>
+    {% else %}<tr><td colspan="9" class="muted">尚未配置分区</td></tr>{% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h3>月度借阅册次与流通率（自然月 · 以册为基础）</h3>
+  <div class="bars" aria-label="各月流通率条形图">
+    {% for r in rows %}
+    <div class="bar-row">
+      <span class="bar-label mono">{{ r.month }}</span>
+      <span class="bar-track"><span class="bar-fill green" style="display:block;width:{{ (r.rate * 100 / max_rate)|round(2) if (r.rate is not none and max_rate) else 0 }}%"></span></span>
+      <span class="bar-val">{% if r.rate is not none %}{{ '%.2f'|format(r.rate) }}%（{{ r.borrows }} / {{ r.stock }}）{% else %}无快照，无基数{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <table class="tbl" style="margin-top:12px">
+    <tr><th>月份</th><th>借出册次</th><th>可流通馆藏（快照）</th><th>流通率</th><th>上月流通率</th><th>环比</th><th>上年同月流通率</th><th>同比</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td class="mono">{{ r.month }}</td>
+      <td>{{ r.borrows }}</td>
+      <td>{{ r.stock if r.stock is not none else '—' }}</td>
+      <td>{% if r.rate is not none %}{{ '%.2f'|format(r.rate) }}%{% else %}<span class="muted">无基数</span>{% endif %}</td>
+      <td>{% if r.prev_rate is not none %}{{ '%.2f'|format(r.prev_rate) }}%{% else %}<span class="muted">无基数</span>{% endif %}</td>
+      <td>{% if r.mom is not none %}<span class="badge {{ 'b-red' if r.mom >= 0 else 'b-green' }}">{{ '%+.2f%%'|format(r.mom) }}</span>{% else %}<span class="muted">无基数</span>{% endif %}</td>
+      <td>{% if r.last_year_rate is not none %}{{ '%.2f'|format(r.last_year_rate) }}%{% else %}<span class="muted">无基数</span>{% endif %}</td>
+      <td>{% if r.yoy is not none %}<span class="badge {{ 'b-red' if r.yoy >= 0 else 'b-green' }}">{{ '%+.2f%%'|format(r.yoy) }}</span>{% else %}<span class="muted">无基数</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="margin-bottom:0">口径：流通率(%) = 当月借出册次 ÷ 当月库存快照（inventory_snapshot，scope='ALL'）的在架可流通册数 × 100；环比 =（本月流通率 − 上月流通率）÷ 上月流通率；同比 =（本月流通率 − 上年同月流通率）÷ 上年同月流通率。基期为 0 或缺失时显示“无基数”。指标为正值时以红色标示、负值以绿色标示。</p>
+</div>
+
+<div class="card no-print">
+  <h3>馆藏月度快照</h3>
+  <form method="post" action="{{ url_for('catalog_report_snapshot') }}" class="filter" style="margin-bottom:8px">
+    <label>快照月份 <input type="month" name="month" value="{{ end }}" required></label>
+    <button class="btn btn-primary" type="submit">生成 / 重算该月快照</button>
+    <span class="muted">快照记录该月全部馆藏及每个一级大类的总册数、在架可流通册数、借出册数、其他状态册数，作为流通率分母；重复生成将覆盖同月快照。</span>
+  </form>
+  <table class="tbl">
+    <tr><th>快照月份</th><th>采集时间</th><th>馆藏总册数</th><th>在架可流通</th></tr>
+    {% for s in snap_months %}
+    <tr><td class="mono">{{ s.snap_month }}</td><td>{{ s.taken_at.strftime('%Y-%m-%d %H:%M') if s.taken_at and s.taken_at.strftime is defined else s.taken_at }}</td><td>{{ s.total_copies }}</td><td>{{ s.available_copies }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">尚无快照，请先生成</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

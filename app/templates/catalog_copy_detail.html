@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}单册档案 {{ cp.barcode }}{% endblock %}
+{% block body %}
+<h2 class="page-title">单册档案 <span class="mono">{{ cp.barcode }}</span></h2>
+<div class="sub"><a href="{{ url_for('catalog_copies') }}">← 返回馆藏单册</a> · <a href="{{ url_for('catalog_book_detail', isbn=cp.isbn) }}">所属书目《{{ cp.title }}》</a></div>
+
+<div class="card">
+  <div class="kv">
+    <div class="k">馆藏条码</div><div class="mono"><b>{{ cp.barcode }}</b></div>
+    <div class="k">题名</div><div>{{ cp.title }}（{{ cp.author or '-' }}）</div>
+    <div class="k">ISBN</div><div class="mono">{{ cp.isbn }}</div>
+    <div class="k">分类</div><div><span class="badge b-blue">{{ cp.category_code }}</span> {{ cp.category_name }}（第 {{ cp.cls_level }} 级）· 定价 {% if cp.price is not none %}¥{{ '%.2f'|format(cp.price) }}{% else %}-{% endif %}</div>
+    <div class="k">当前状态</div><div><span class="badge {{ copy_status_class(cp.status) }}">{{ copy_status_name(cp.status) }}</span> <span class="muted">{{ cp.status }}</span></div>
+    <div class="k">当前架位</div><div class="mono">{{ cp.shelf_code or '-' }}{% if cp.area_name %}（{{ cp.area_code }} {{ cp.area_name }}）{% endif %}</div>
+    <div class="k">入库日期</div><div>{{ cp.entry_date }}</div>
+    <div class="k">备注</div><div class="muted">{{ cp.remark or '-' }}</div>
+  </div>
+</div>
+
+<div class="card" style="padding:0; overflow:auto;">
+  <div style="padding:14px 18px 0"><h3>架位变动与状态流转档案（{{ moves|length }} 条）</h3></div>
+  <table class="tbl">
+    <tr><th>时间</th><th>动作</th><th>原架位</th><th>目标架位</th><th>经办人</th><th>备注</th></tr>
+    {% for m in moves %}
+    <tr>
+      <td class="mono">{{ m.move_date.strftime('%Y-%m-%d %H:%M:%S') if m.move_date.strftime is defined else m.move_date }}</td>
+      <td><span class="badge b-blue">{{ move_type_name(m.move_type) }}</span> <span class="muted">{{ m.move_type }}</span></td>
+      <td class="mono">{{ m.from_shelf_code or '-' }}</td>
+      <td class="mono">{{ m.to_shelf_code or '-' }}</td>
+      <td>{{ m.operator_name or '-' }}</td>
+      <td class="muted">{{ m.remark or '-' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">暂无变动记录</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+{% if holds %}
+<div class="card" style="padding:0; overflow:auto;">
+  <div style="padding:14px 18px 0"><h3>预约分配记录</h3></div>
+  <table class="tbl">
+    <tr><th>预约号</th><th>读者</th><th>申请日期</th><th>状态</th><th>通知日期</th><th>取书截止</th></tr>
+    {% for h in holds %}
+    <tr>
+      <td>{{ h.reserve_id }}</td>
+      <td>{{ h.reader_name }} <span class="muted mono">{{ h.reader_id }}</span></td>
+      <td>{{ h.apply_date }}</td>
+      <td>{{ h.status }}</td>
+      <td>{{ h.notify_date or '-' }}</td>
+      <td>{{ h.due_date or '-' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}

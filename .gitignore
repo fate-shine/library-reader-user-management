@@ -6,6 +6,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 
+# Local backups
+backups/
+
 # Environment & secrets
 .env
 .env.*
