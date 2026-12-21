@@ -133,7 +133,14 @@ Linux/macOS 用 `export` 代替 `set`；也可以直接修改 `app/config.py`。
 python tools/smoke_test.py    # 需先启动程序：22 个页面 + 4 个权限边界
 python tools/func_test.py     # 30 项表单功能与异常分支（会修改数据，跑完请重建演示数据）
 # 数据库层：db/07_test.sql（9 组事务与规则用例，逐条 CALL 并观察 OUT 参数）
+python -m unittest discover -s tools -p test_circulation_report.py  # 月度趋势和页面权限测试
 ```
+
+### 月度借阅趋势（管腾飞，阶段性成果）
+
+登录具有 `report:view` 权限的账号，在「统计报表 → 月度借阅趋势」查看图表、表格与打印页面。统计使用现有 `libdb.borrow_record` 接口表，以借出次数为指标；补齐无借阅的自然月，按照上月和上年同月计算环比、同比，分母为零时显示“无基数”。这不是流通率：团队尚无历史馆藏快照，不能用当前库存冒充过去的分母。此功能依赖当前借阅接口数据的完整性。
+
+阶段 1 的需求、ER、关系模式和物理设计见 `docs/管腾飞-阶段1需求与数据库设计.md`；未完成项及接口风险见 `docs/管腾飞-实施进度.md`。
 
 ## 说明
 

@@ -13,6 +13,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import DB_CONFIG, APP_TITLE
+from circulation_report import monthly_trend, parse_month, shift_month
 
 app = Flask(__name__)
 app.secret_key = "libmgmt-reader-user-2026"
@@ -831,6 +832,36 @@ def profiles():
 # --------------------------------------------------------------------------
 # 读者自助
 # --------------------------------------------------------------------------
+@app.route("/reports/circulation")
+@perm_required("report:view")
+def circulation_report():
+    current = date.today().replace(day=1)
+    start = request.args.get("start", shift_month(current, -11).strftime("%Y-%m"))
+    end = request.args.get("end", current.strftime("%Y-%m"))
+    category = request.args.get("category", "").strip()
+    categories = q("SELECT category_code, category_name FROM book_category ORDER BY category_code")
+    if category and category not in {c["category_code"] for c in categories}:
+        abort(400, "分类不存在")
+    try:
+        monthly_trend({}, start, end)  # validate before querying
+        first = shift_month(parse_month(start), -12)
+        after_last = shift_month(parse_month(end), 1)
+    except ValueError as exc:
+        abort(400, str(exc))
+    sql = """SELECT DATE_FORMAT(borrow_date, '%%Y-%%m') AS ym, COUNT(*) AS amount
+               FROM borrow_record WHERE borrow_date >= %s AND borrow_date < %s"""
+    args = [first, after_last]
+    if category:
+        sql += " AND category_code = %s"
+        args.append(category)
+    sql += " GROUP BY DATE_FORMAT(borrow_date, '%%Y-%%m')"
+    counts = {row["ym"]: row["amount"] for row in q(sql, args)}
+    rows = monthly_trend(counts, start, end)
+    return render_template("circulation_report.html", rows=rows, start=start, end=end,
+                           category=category, categories=categories,
+                           max_count=max((r["count"] for r in rows), default=0))
+
+
 @app.route("/me")
 @login_required
 def me():
