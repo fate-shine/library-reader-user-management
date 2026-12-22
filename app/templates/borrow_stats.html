@@ -1,8 +1,28 @@
 {% extends "base.html" %}
 {% block title %}借阅史与统计{% endblock %}
 {% block body %}
+<style>
+@media print {
+  .sidebar, .topbar, .no-print { display: none !important; }
+  .main { margin: 0 !important; }
+  .content { padding: 0 !important; }
+  .grid.g2 { display: block; }
+  .card { border: 1px solid #d8dee6 !important; overflow: visible !important; }
+  table.tbl { font-size: 11px; overflow-wrap: anywhere; }
+  table.tbl th, table.tbl td { padding: 4px 3px; }
+  table.tbl tr { break-inside: avoid; }
+}
+</style>
 <h2 class="page-title">借阅史与借阅次数统计</h2>
 <div class="sub">{% if is_staff %}图书被借阅史 + 按读者/图书的借阅次数排行。{% else %}读者登录后自动锁定，仅显示本人借阅相关统计与借阅史。{% endif %}</div>
+
+<div class="filter no-print">
+  <button class="btn" type="button" onclick="window.print()">打印</button>
+  <a class="btn" href="{{ url_for('borrow_stats_books_csv') }}">导出图书排行 CSV</a>
+  <a class="btn" href="{{ url_for('borrow_stats_readers_csv') }}">导出读者统计 CSV</a>
+  {% if isbn %}<a class="btn" href="{{ url_for('borrow_stats_history_csv', isbn=isbn) }}">导出本书被借史 CSV</a>{% endif %}
+  <span class="muted">{% if is_staff %}导出内容与当前页面统计口径一致；{% else %}导出仅包含本人记录；{% endif %}CSV 为 UTF-8 带 BOM，可直接用 Excel 打开。</span>
+</div>
 
 <div class="grid g2">
   <div class="card" style="padding:0; overflow:auto">

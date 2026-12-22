@@ -1,5 +1,9 @@
 """仅由 test_stage5_mysql.py 在一次性 libdb 实例中调用。"""
 from concurrent.futures import ThreadPoolExecutor
+import csv
+from html import unescape
+import io
+import re
 from threading import Barrier
 import unittest
 
@@ -44,7 +48,9 @@ def check_circulation(webapp, conn):
             self.assertEqual(client(4).get("/borrow/reserve").status_code, 403)
             sql("UPDATE sys_role SET status=0 WHERE role_code='reader'")
             try:
-                for route in ("/borrow/records", "/borrow/stats", "/borrow/reserve"):
+                for route in ("/borrow/records", "/borrow/stats", "/borrow/reserve",
+                              "/borrow/records.csv", "/borrow/stats/books.csv",
+                              "/borrow/stats/readers.csv", "/borrow/stats/history.csv"):
                     self.assertEqual(reader.get(route).status_code, 403)
                 self.assertEqual(reader.post("/borrow/reserve/new", data={"isbn": "9787040001105"}).status_code, 403)
             finally:
@@ -86,6 +92,40 @@ def check_circulation(webapp, conn):
                 results = list(pool.map(borrow, ["R20260004", "R20260005"]))
             self.assertCountEqual(results, ["成功", "借书失败：该书已被借出"])
             self.assertEqual(sql("SELECT COUNT(*) FROM borrow_record WHERE barcode='CP-2026-000002'"), (1,))
+
+        def test_csv_exports(self):
+            def download(c, url):
+                response = c.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "text/csv")
+                self.assertTrue(response.data.startswith(b"\xef\xbb\xbf"))
+                return list(csv.DictReader(io.StringIO(response.data.decode("utf-8-sig"))))
+
+            with self.subTest("按页面条件导出"):
+                page = clerk.get("/borrow/records?group=计算机254&status=已还").get_data(as_text=True)
+                self.assertIn("window.print()", page)
+                href = re.search(r'href="([^"]*/borrow/records\.csv[^"]*)"', page)
+                self.assertIsNotNone(href)
+                rows = download(clerk, unescape(href.group(1)))
+                self.assertEqual(len(rows), 3)
+                self.assertEqual({(r["读者编号"], r["状态"]) for r in rows}, {("R20260002", "已还")})
+
+            isbn = "9787040001105"
+            stats = "/borrow/stats"
+            self.assertIn("window.print()", reader.get(stats + "?isbn=" + isbn).get_data(as_text=True))
+            for url in ("/borrow/records.csv?reader_id=R20260002", stats + "/readers.csv",
+                        stats + "/history.csv?isbn=" + isbn):
+                with self.subTest(url=url):
+                    mine = download(reader, url)
+                    self.assertEqual({r["读者编号"] for r in mine}, {"R20260001"})
+                    if url.startswith(stats):
+                        self.assertEqual({r["学号/工号"] for r in mine}, {"2023010101"})
+                    self.assertIn("R20260002", {r["读者编号"] for r in download(clerk, url)})
+            for c, count in ((clerk, "3"), (reader, "1")):
+                books = download(c, stats + "/books.csv")
+                book = next(r for r in books if r["ISBN"] == isbn)
+                self.assertTrue(book["作者"])
+                self.assertEqual(book["被借册次"], count)
 
         def test_handoff(self):
             isbn, bc = "9787121001710", "CP-2026-000005"

@@ -95,6 +95,31 @@ CALL sp_cancel_reservation(3, @op, @msg8);
 SELECT 'T8 取消预约' AS 用例, @msg8 AS 结果;
 
 -- ---------------------------------------------------------------
+-- T12 预约排队顺位 / 重复预约拦截 / 预约上限拦截
+-- ---------------------------------------------------------------
+CALL sp_reserve_add('R20260009', '9787506001915', @op, @msg12a);
+SELECT 'T12a 预约排队顺位' AS 用例, @msg12a AS 结果;
+
+CALL sp_reserve_add('R20260009', '9787506001915', @op, @msg12b);
+SELECT 'T12b 重复预约拦截' AS 用例, @msg12b AS 结果;
+
+-- 使用持有效证的本科生，避免先被补办中证件拦截。
+CALL sp_reserve_add('R20260010', '9787040001105', @op, @msg12c);
+CALL sp_reserve_add('R20260010', '9787302000716', @op, @msg12d);
+CALL sp_reserve_add('R20260010', '9787040032109', @op, @msg12e);
+SELECT 'T12c 预约上限拦截' AS 用例, @msg12c AS 第1本, @msg12d AS 第2本, @msg12e AS 第3本;
+
+-- ---------------------------------------------------------------
+-- T13 超期未还拦截：为 R20260002 临时插入一条逾期记录后尝试借书（应被拒），随后清理夹具
+-- ---------------------------------------------------------------
+INSERT INTO borrow_record (reader_id, barcode, book_title, category_code, borrow_date, due_date, renew_count, status)
+VALUES ('R20260002', 'CP-2026-000007', '测试逾期夹具', 'I', DATE_SUB(CURDATE(), INTERVAL 40 DAY),
+        DATE_SUB(CURDATE(), INTERVAL 10 DAY), 0, '逾期');
+CALL sp_borrow_book('R20260002', 'CP-2026-000007', @op, @bid13, @msg13);
+SELECT 'T13 超期未还拦截' AS 用例, @msg13 AS 结果;
+DELETE FROM borrow_record WHERE reader_id = 'R20260002' AND book_title = '测试逾期夹具';
+
+-- ---------------------------------------------------------------
 -- 最终核对：读者借阅身份验证视图 / 借阅记录 / 预约状态 / 操作日志
 -- ---------------------------------------------------------------
 SELECT '--- 读者 R20260001 借阅身份验证 ---' AS 说明;
