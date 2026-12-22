@@ -7,7 +7,7 @@
 </head>
 <body>
 <div class="sidebar">
-  <div class="brand">图书管理系统<small>读者管理 · 用户管理（第一部分）</small></div>
+  <div class="brand">图书管理系统<small>读者 · 编目 · 流通 · 统计</small></div>
   {% set ep = request.endpoint %}
   <div class="nav-group">概览</div>
   <a class="nav {% if ep == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">工作台</a>
@@ -53,13 +53,27 @@
   {% endif %}
   {% endif %}
 
+  {% set self_service = 'reader:view' in g.perms and 'reader:register' not in g.perms %}
+  {% set show_records = self_service or 'borrow:lend' in g.perms or 'borrow:return' in g.perms or 'report:view' in g.perms %}
+  {% if show_records or 'borrow:reserve' in g.perms or 'fine:manage' in g.perms %}
   <div class="nav-group">流通服务</div>
   {% if 'borrow:lend' in g.perms %}
   <a class="nav {% if ep == 'borrow_lend' %}active{% endif %}" href="{{ url_for('borrow_lend') }}">借阅办理</a>
   {% endif %}
+  {% if 'borrow:return' in g.perms %}
+  <a class="nav {% if ep == 'borrow_return' %}active{% endif %}" href="{{ url_for('borrow_return') }}">还书办理</a>
+  {% endif %}
+  {% if 'fine:manage' in g.perms %}
+  <a class="nav {% if ep == 'borrow_fines' %}active{% endif %}" href="{{ url_for('borrow_fines') }}">罚款与缴费</a>
+  {% endif %}
+  {% if self_service or 'borrow:reserve' in g.perms %}
   <a class="nav {% if ep == 'borrow_reserve' %}active{% endif %}" href="{{ url_for('borrow_reserve') }}">预约管理</a>
+  {% endif %}
+  {% if show_records %}
   <a class="nav {% if ep == 'borrow_records' %}active{% endif %}" href="{{ url_for('borrow_records') }}">借阅记录</a>
   <a class="nav {% if ep == 'borrow_stats' %}active{% endif %}" href="{{ url_for('borrow_stats') }}">借阅统计</a>
+  {% endif %}
+  {% endif %}
 
   {% if 'rule:view' in g.perms or 'tag:manage' in g.perms or 'profile:view' in g.perms %}
   <div class="nav-group">规则 · 画像</div>

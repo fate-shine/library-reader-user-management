@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}还书办理{% endblock %}
+{% block body %}
+<h2 class="page-title">还书办理</h2>
+<div class="sub">扫描馆藏条码，核对借阅记录并检查图书。请先结清本次借阅的逾期罚款。</div>
+<form class="filter" method="get">
+  <label>馆藏条码 <input type="text" name="barcode" value="{{ barcode }}" placeholder="扫描或输入馆藏条码" required autofocus></label>
+  <button class="btn btn-primary">查询</button>
+  <a class="btn" href="{{ url_for('borrow_return') }}">清空</a>
+</form>
+{% if loan %}
+<div class="grid g2">
+  <div class="card">
+    <h3>《{{ loan.book_title }}》 <span class="badge {{ copy_status_class(loan.copy_status) }}">{{ copy_status_name(loan.copy_status) }}</span></h3>
+    <div class="kv">
+      <div class="k">读者</div><div>{{ loan.reader_name }} · {{ loan.reader_id }}</div>
+      <div class="k">借阅号</div><div>{{ loan.borrow_id }}</div>
+      <div class="k">借出 / 应还</div><div>{{ loan.borrow_date }} / {{ loan.due_date }}</div>
+      <div class="k">上次损坏</div><div>{{ last_damage.return_date if last_damage else '暂无记录' }}</div>
+      <div class="k">逾期</div><div>{{ loan.overdue_days }} 天
+        {% if loan.fine_status == '未缴' %} · <span class="badge b-red">未缴 ¥{{ loan.balance }}</span>
+        {% elif loan.fine_status == '已缴' %} · 已缴清
+        {% elif loan.status != '已还' and loan.estimate %} · 预计 ¥{{ loan.estimate }}，确认后开单{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    {% if loan.status == '已还' %}
+    <h3>本次借阅已办结</h3>
+    <p>办结日期 {{ loan.return_date }}。完好图书由编目人员确认入库，损坏图书修复后再上架。</p>
+    {% if 'stock:manage' in g.perms %}<a class="btn" href="{{ url_for('catalog_copies', kw=barcode) }}">查看馆藏单册</a>{% endif %}
+    {% elif loan.fine_status == '未缴' %}
+    <h3>等待缴费</h3>
+    <p>请登记缴费后重新确认归还，当前仍为在借状态。</p>
+    {% else %}
+    <h3>完整性检查</h3>
+    <form class="filter" method="post" action="{{ url_for('borrow_return') }}">
+      <input type="hidden" name="barcode" value="{{ loan.barcode }}">
+      <input type="hidden" name="borrow_id" value="{{ loan.borrow_id }}">
+      {% for option in ['完好', '损坏', '丢失'] %}
+      <label><input type="radio" name="condition" value="{{ option }}" required> {{ option }}</label>
+      {% endfor %}
+      <button class="btn btn-primary">{{ '生成逾期罚款单' if loan.estimate and not loan.fine_status else '确认办理' }}</button>
+    </form>
+    <p class="muted">损坏或丢失按处罚规则核算赔偿。定价 ¥{{ loan.price }}。</p>
+    {% endif %}
+    {% if 'fine:manage' in g.perms %}
+    <a class="btn" href="{{ url_for('borrow_fines', kw=loan.barcode) }}">查看罚款与登记缴费</a>
+    {% endif %}
+  </div>
+</div>
+{% elif barcode %}
+<div class="card">未找到该条码的借阅记录，请核对馆藏条码。</div>
+{% endif %}
+{% endblock %}

@@ -8,7 +8,7 @@
 <body class="login-page">
   <div class="login-box">
     <h1>图书管理系统</h1>
-    <div class="sub2">读者管理 · 用户管理 —— 身份认证</div>
+    <div class="sub2">读者与馆员登录</div>
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
     {% endwith %}

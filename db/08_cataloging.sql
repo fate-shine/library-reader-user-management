@@ -393,6 +393,21 @@ SELECT rv.reserve_id, rv.reader_id, rd.reader_name, rv.isbn, b.title,
   LEFT JOIN book_copy cp ON cp.copy_id = rv.copy_id
   LEFT JOIN shelf s ON s.shelf_id = cp.shelf_id;
 
+-- 资格按应还日即时判断。由 SELECT INTO 读取，避免在借阅记录索引上持有共享范围锁。
+CREATE OR REPLACE VIEW v_circulation_eligibility AS
+SELECT r.reader_id,
+       CASE WHEN r.status<>'正常' OR NOT EXISTS (
+                   SELECT 1 FROM library_card c WHERE c.reader_id=r.reader_id AND c.status='正常'
+                   AND (c.expire_date IS NULL OR c.expire_date>=CURDATE()))
+            THEN '借书证无效（未办理、已挂失或已过期）'
+            WHEN EXISTS (SELECT 1 FROM fine f WHERE f.reader_id=r.reader_id AND f.status='未缴')
+            THEN '存在未缴罚款，请先缴清'
+            WHEN EXISTS (SELECT 1 FROM borrow_record b WHERE b.reader_id=r.reader_id
+                         AND (b.status='逾期' OR (b.status='借出' AND b.due_date<CURDATE())))
+            THEN '存在超期未还图书，请先归还'
+       END AS block_reason
+  FROM reader r;
+
 -- =============================================================
 -- 五、触发器
 -- =============================================================
@@ -453,6 +468,7 @@ DROP PROCEDURE IF EXISTS sp_remove_copy;
 DROP PROCEDURE IF EXISTS sp_area_save;
 DROP PROCEDURE IF EXISTS sp_shelf_add;
 DROP PROCEDURE IF EXISTS sp_shelf_update_capacity;
+DROP PROCEDURE IF EXISTS sp_assign_reservations;
 DROP PROCEDURE IF EXISTS sp_reserve_add;
 DROP PROCEDURE IF EXISTS sp_notify_reservation;
 DROP PROCEDURE IF EXISTS sp_take_inventory_snapshot;
@@ -844,6 +860,8 @@ BEGIN
   DECLARE v_status   VARCHAR(20) DEFAULT NULL;
   DECLARE v_shelf_id INT         DEFAULT NULL;
   DECLARE v_cap      INT         DEFAULT 0;
+  DECLARE v_isbn     VARCHAR(20);
+  DECLARE v_count    INT DEFAULT 0;
   DECLARE v_occ      INT         DEFAULT 0;
   DECLARE v_err      VARCHAR(128) DEFAULT '';
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -856,7 +874,7 @@ BEGIN
   SET v_sc = UPPER(TRIM(IFNULL(p_shelf_code, '')));
   START TRANSACTION;
 
-  SELECT copy_id, status INTO v_copy_id, v_status FROM book_copy WHERE barcode = v_bc FOR UPDATE;
+  SELECT copy_id, status, isbn INTO v_copy_id, v_status, v_isbn FROM book_copy WHERE barcode = v_bc FOR UPDATE;
   IF v_copy_id IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '馆藏单册不存在';
   END IF;
@@ -886,8 +904,9 @@ BEGIN
 
   CALL sp_log_operation(p_operator, '编目.馆藏上架', 'book_copy', v_bc, 'SUCCESS',
        CONCAT('单册 ', v_bc, ' 上架至 ', v_sc, '（占用 ', v_occ + 1, '/', v_cap, '）'));
+  CALL sp_assign_reservations(v_isbn, v_copy_id, p_operator, v_count);
   COMMIT;
-  SET p_msg = CONCAT('单册 ', v_bc, ' 已上架至 ', v_sc);
+  SET p_msg = CONCAT('单册 ', v_bc, ' 已上架至 ', v_sc, IF(v_count>0, '，已为排队读者保留', ''));
 END$$
 
 -- 6.10 移架：ON_SHELF → 新架位（校验目标容量；原架位释放）
@@ -1219,41 +1238,41 @@ BEGIN
   END;
 
   START TRANSACTION;
-  IF NOT EXISTS (SELECT 1 FROM reader WHERE reader_id = p_reader_id AND status = '正常') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '读者不存在或已注销，不能办理预约';
+  SELECT rt.max_reserve INTO v_max FROM reader r JOIN reader_type rt ON rt.type_id=r.type_id
+   WHERE r.reader_id=p_reader_id FOR UPDATE OF r;
+  IF v_max IS NULL OR v_max=0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '读者不存在或该类型不允许预约';
   END IF;
-  SELECT title INTO v_title FROM book_title WHERE isbn = p_isbn;
+  SELECT block_reason INTO v_err FROM v_circulation_eligibility WHERE reader_id=p_reader_id;
+  IF v_err IS NOT NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_err;
+  END IF;
+  SELECT title INTO v_title FROM book_title WHERE isbn = p_isbn FOR UPDATE;
   IF v_title IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '书目不存在，不能预约';
   END IF;
   IF EXISTS (SELECT 1 FROM reservation WHERE reader_id = p_reader_id AND isbn = p_isbn AND active_flag = 1) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该读者已预约此书目且尚未办结，不能重复预约';
   END IF;
-  SELECT rt.max_reserve INTO v_max
-    FROM reader r JOIN reader_type rt ON rt.type_id = r.type_id WHERE r.reader_id = p_reader_id;
   SELECT COUNT(*) INTO v_active FROM reservation WHERE reader_id = p_reader_id AND active_flag = 1;
   IF v_active >= IFNULL(v_max, 0) THEN
     SET v_err = CONCAT('该读者已达最大预约册数（', IFNULL(v_max, 0), ' 册）');
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_err;
   END IF;
-  SELECT IFNULL(MAX(priority), 0) + 1 INTO v_prio FROM reservation WHERE isbn = p_isbn;
+  SELECT IFNULL(MAX(priority), 0) + 1 INTO v_prio FROM reservation WHERE isbn = p_isbn AND status='WAITING';
 
   INSERT INTO reservation (reader_id, isbn, apply_date, status, priority, remark)
-  VALUES (p_reader_id, p_isbn, CURDATE(), 'WAITING', v_prio, CONCAT('预约《', v_title, '》'));
+  VALUES (p_reader_id, p_isbn, CURDATE(), 'WAITING', v_prio, LEFT(CONCAT('预约《', v_title, '》'), 200));
   SET v_key = CONCAT(p_reader_id, '-', p_isbn);
   CALL sp_log_operation(p_operator, '编目.新增预约', 'reservation', v_key, 'SUCCESS',
        CONCAT('读者 ', p_reader_id, ' 预约《', v_title, '》，排队第 ', v_prio, ' 位'));
   COMMIT;
-  SET p_msg = CONCAT('已登记预约《', v_title, '》，排队第 ', v_prio, ' 位');
+  SET p_msg = CONCAT('已登记预约《', LEFT(v_title, 165), '》，排队第 ', v_prio, ' 位');
 END$$
 
--- 6.17 预约到书按册分配通知：按排队顺序为 WAITING 预约锁定在架单册并置 RESERVED
---      幂等：已分配的单册不再是 ON_SHELF、预约不再是 WAITING，重复调用不会重复通知
-CREATE PROCEDURE sp_notify_reservation(
-  IN  p_isbn     VARCHAR(20),
-  IN  p_operator INT,
-  OUT p_cnt      INT,
-  OUT p_msg      VARCHAR(200)
+-- 6.17 上架、释放和手动通知共用分配逻辑。调用方持有事务，指定单册时只分配这一册。
+CREATE PROCEDURE sp_assign_reservations(
+  IN p_isbn VARCHAR(20), IN p_copy_id BIGINT, IN p_operator INT, OUT p_cnt INT
 )
 BEGIN
   DECLARE v_rv     INT DEFAULT NULL;
@@ -1263,25 +1282,13 @@ BEGIN
   DECLARE v_copy   BIGINT DEFAULT NULL;
   DECLARE v_bc     VARCHAR(30) DEFAULT NULL;
   DECLARE v_due    DATE DEFAULT NULL;
-  DECLARE v_err    VARCHAR(128) DEFAULT '';
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION
-  BEGIN
-    ROLLBACK;
-    RESIGNAL;
-  END;
-
   SET p_cnt = 0;
-  START TRANSACTION;
-  IF NOT EXISTS (SELECT 1 FROM book_title WHERE isbn = p_isbn) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '书目不存在，无法分配预约';
-  END IF;
-
   notify_loop: LOOP
     SET v_rv = NULL; SET v_reader = NULL; SET v_copy = NULL; SET v_bc = NULL;
-    -- 只给状态正常的读者分配；已注销读者的 WAITING 预约保留但不占用单册
+    -- 当前不合格的读者保留排队记录，但不占用单册
     SELECT rv.reserve_id, rv.reader_id INTO v_rv, v_reader
       FROM reservation rv
-      JOIN reader r ON r.reader_id = rv.reader_id AND r.status = '正常'
+      JOIN v_circulation_eligibility e ON e.reader_id=rv.reader_id AND e.block_reason IS NULL
      WHERE rv.isbn = p_isbn AND rv.status = 'WAITING'
      ORDER BY rv.priority, rv.reserve_id
      LIMIT 1 FOR UPDATE;
@@ -1291,7 +1298,7 @@ BEGIN
 
     SELECT cp.copy_id, cp.barcode INTO v_copy, v_bc
       FROM book_copy cp
-     WHERE cp.isbn = p_isbn AND cp.status = 'ON_SHELF'
+     WHERE cp.isbn = p_isbn AND cp.status = 'ON_SHELF' AND (p_copy_id IS NULL OR cp.copy_id=p_copy_id)
      ORDER BY cp.copy_id
      LIMIT 1 FOR UPDATE;
     IF v_copy IS NULL THEN
@@ -1315,8 +1322,24 @@ BEGIN
     CALL sp_log_operation(p_operator, '编目.预约到书通知', 'book_copy', v_bc, 'SUCCESS',
          CONCAT('预约单 ', v_rv, '：为读者 ', v_reader, ' ', v_rname, ' 分配单册 ', v_bc, '，保留至 ', v_due));
     SET p_cnt = p_cnt + 1;
+    IF p_copy_id IS NOT NULL THEN LEAVE notify_loop; END IF;
   END LOOP;
+END$$
 
+CREATE PROCEDURE sp_notify_reservation(
+  IN p_isbn VARCHAR(20), IN p_operator INT, OUT p_cnt INT, OUT p_msg VARCHAR(200)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  IF NOT EXISTS (SELECT 1 FROM book_title WHERE isbn=p_isbn) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '书目不存在，无法分配预约';
+  END IF;
+  CALL sp_assign_reservations(p_isbn, NULL, p_operator, p_cnt);
   IF p_cnt = 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '没有可通知的预约，或该书目暂无在架可分配的单册';
   END IF;

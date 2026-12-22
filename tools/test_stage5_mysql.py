@@ -1,4 +1,4 @@
-"""在临时隔离 MySQL 中验证 Flask 编目分页、修复事务和权限。"""
+"""在临时隔离 MySQL 中验证 Flask 编目、权限、升级与借还流程。"""
 import argparse
 import os
 from pathlib import Path
@@ -51,12 +51,20 @@ def main():
         else:
             raise RuntimeError("隔离 MySQL 启动超时")
         print("isolated MySQL:", version)
-        result = subprocess.run([str(base / "bin/mysql.exe"), "--no-defaults", "-h127.0.0.1", f"-P{port}",
-                                 "-uroot", "--default-character-set=utf8mb4"],
-                                input=(ROOT / "db/all_in_one.sql").read_bytes(), capture_output=True, creationflags=FLAGS)
-        if result.returncode:
-            raise RuntimeError(result.stderr.decode("utf-8", "replace"))
-        print("imported db/all_in_one.sql")
+        from merge_sql import build, upgrade
+        mysql = [str(base / "bin/mysql.exe"), "--no-defaults", "-h127.0.0.1", f"-P{port}",
+                 "-uroot", "--default-character-set=utf8mb4"]
+        full = (ROOT / "db/all_in_one.sql").read_text(encoding="utf-8")
+        assert full == build(), "请运行 python tools/merge_sql.py 同步总脚本"
+        for script in (full, upgrade()):
+            result = subprocess.run(mysql, input=script.encode("utf-8"), capture_output=True, creationflags=FLAGS)
+            if result.returncode:
+                raise RuntimeError(result.stderr.decode("utf-8", "replace"))
+        with conn.cursor() as cur:
+            cur.execute("""SELECT COUNT(*) FROM mysql.procs_priv WHERE Db='libdb' AND User='r_reader_clerk'
+                           AND Routine_name IN ('sp_report_card_lost','sp_unreport_card','sp_reissue_card')""")
+            assert cur.fetchone()[0] == 3, "升级不得丢失原借书证过程授权"
+        print("imported db/all_in_one.sql and verified repeat upgrade")
         sys.path.insert(0, str(ROOT / "app"))
         import app as webapp
         webapp.DB_CONFIG.update(host="127.0.0.1", port=port, database="libdb")
@@ -111,6 +119,8 @@ def main():
             session["uid"] = 5
         assert client.post("/catalog/copies/CP-2026-000009/repair-complete").status_code == 403
         assert client.get("/catalog/search").status_code == 200
+        from circulation_checks import check_circulation
+        check_circulation(webapp, conn)
         with conn.cursor() as cur:
             cur.execute("UPDATE sys_role SET status=0 WHERE role_code='reader'")
         assert client.get("/catalog/search").status_code == 403

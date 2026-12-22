@@ -2,13 +2,13 @@
 {% block title %}借阅办理{% endblock %}
 {% block body %}
 <h2 class="page-title">借阅办理工作台</h2>
-<div class="sub">先输入读者编号完成身份验证（证件有效、无超期未还、无未缴罚款），再扫描馆藏条码校验在架/预留状态，确认后办理借出。借书与续借统一走数据库存储过程事务，并发防重借由 InnoDB 行锁保证。</div>
+<div class="sub">先输入借书证号或读者编号完成身份验证（证件有效、无超期未还、无未缴罚款），再扫描馆藏条码校验在架/预留状态，确认后办理借出。借书与续借统一走数据库存储过程事务，并发防重借由 InnoDB 行锁保证。</div>
 
 <div class="grid g2">
   <div class="card">
     <h3>① 读者身份验证</h3>
     <form class="filter" method="get" action="{{ url_for('borrow_lend') }}">
-      <input type="text" name="reader_id" value="{{ reader_id }}" placeholder="读者编号，如 R20260001" style="width:210px">
+      <input type="text" name="reader_id" value="{{ reader_id }}" placeholder="证号或读者编号" style="width:210px">
       <button class="btn btn-primary" type="submit">读卡验证</button>
     </form>
     {% if reader_info %}
@@ -52,7 +52,7 @@
         <input type="hidden" name="reader_id" value="{{ reader_id }}">
         <input type="hidden" name="barcode" value="{{ barcode }}">
         <button class="btn btn-primary" type="submit"
-          {% if not reader_info or copy_info.status not in ('ON_SHELF','RESERVED') %}disabled title="读者未验证或图书不可借"{% endif %}>确认借书</button>
+          {% if not reader_info or not reader_info.card_valid or reader_info.overdue_cnt or reader_info.unpaid_cnt or copy_info.status not in ('ON_SHELF','RESERVED') %}disabled title="读者未验证或图书不可借"{% endif %}>确认借书</button>
       </form>
     </div>
     {% endif %}
@@ -74,9 +74,13 @@
       <td><span class="badge {{ borrow_status_class(h.status) }}">{{ h.status }}</span></td>
       <td class="act">
         <form class="inline-form" method="post" action="{{ url_for('borrow_renew') }}">
+          <input type="hidden" name="reader_id" value="{{ reader_id }}">
           <input type="hidden" name="borrow_id" value="{{ h.borrow_id }}">
           <button class="btn btn-sm" type="submit" {% if h.status != '借出' %}disabled title="非借出状态不可续借"{% endif %}>续借</button>
         </form>
+        {% if 'borrow:return' in g.perms %}
+        <a class="btn btn-sm" href="{{ url_for('borrow_return', barcode=h.barcode) }}">还书</a>
+        {% endif %}
       </td>
     </tr>
     {% else %}

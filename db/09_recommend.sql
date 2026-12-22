@@ -23,7 +23,8 @@ SELECT b.isbn, b.title, b.author, b.category_code, c.category_name,
        RANK() OVER (ORDER BY COUNT(br.borrow_id) DESC) AS rank_no
   FROM book_title b
   JOIN book_category c ON c.category_code = b.category_code
-  LEFT JOIN borrow_record br ON br.book_title = b.title
+  LEFT JOIN book_copy cp ON cp.isbn = b.isbn
+  LEFT JOIN borrow_record br ON br.barcode = cp.barcode
  GROUP BY b.isbn, b.title, b.author, b.category_code, c.category_name;
 
 -- -------------------------------------------------------------
@@ -77,7 +78,8 @@ SELECT x.reader_id, x.reader_name, x.cluster_tag, x.isbn, x.title, x.author, x.c
       JOIN v_book_borrow_rank r ON LEFT(r.category_code, 1) = cl.top_code
      WHERE r.borrow_cnt > 0
        AND NOT EXISTS (SELECT 1 FROM borrow_record br
-                        WHERE br.reader_id = cl.reader_id AND br.book_title = r.title)
+                        JOIN book_copy cp ON cp.barcode = br.barcode
+                        WHERE br.reader_id = cl.reader_id AND cp.isbn = r.isbn)
   ) x
  WHERE x.rec_no <= 3;
 
