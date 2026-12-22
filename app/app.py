@@ -4,12 +4,14 @@
 Flask + PyMySQL + MySQL 8.0
 运行：  python app.py     （默认 http://127.0.0.1:5000）
 """
+import csv
+import io
 import os
 from datetime import date, datetime
 
 import pymysql
-from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
-                   request, session, url_for)
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
+                   render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import DB_CONFIG, APP_TITLE
@@ -1633,6 +1635,17 @@ def _my_reader_id():
     return r["reader_id"] if r else None
 
 
+def _csv_response(filename, headers, rows):
+    """生成带 UTF-8 BOM 的 CSV 下载响应（Excel 直接打开中文不乱码）。"""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(headers)
+    for row in rows:
+        writer.writerow(["" if v is None else v for v in row])
+    return Response("\ufeff" + buf.getvalue(), content_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=" + filename})
+
+
 @app.context_processor
 def inject_borrow_globals():
     return dict(reserve_status_name=reserve_status_name, reserve_status_class=reserve_status_class,
@@ -1784,9 +1797,12 @@ def borrow_reserve_release():
 # --------------------------------------------------------------------------
 # 借阅记录综合查询（馆员全量多条件；读者登录后自动锁定仅查本人）
 # --------------------------------------------------------------------------
-@app.route("/borrow/records")
-@login_required
-def borrow_records():
+def _query_borrow_records():
+    """按当前请求参数查询借阅记录；返回 (rows, 页面筛选条件)。
+
+    权限隔离：非流通馆员（读者）一律强制追加 reader_id 条件，忽略传入的
+    kw / reader_id / status，防止越权查看他人借阅记录。
+    """
     is_staff = _circ_staff()
     kw = request.args.get("kw", "").strip()
     reader_id = request.args.get("reader_id", "").strip()
@@ -1817,16 +1833,36 @@ def borrow_records():
         args.append(dto)
     sql += " ORDER BY borrow_id DESC LIMIT 500"
     rows = q(sql, args)
-    return render_template("borrow_records.html", rows=rows, is_staff=is_staff,
-                           kw=kw, reader_id=reader_id, status=status, dfrom=dfrom, dto=dto)
+    return rows, dict(is_staff=is_staff, kw=kw, reader_id=reader_id, status=status,
+                      dfrom=dfrom, dto=dto)
+
+
+@app.route("/borrow/records")
+@login_required
+def borrow_records():
+    rows, ctx = _query_borrow_records()
+    return render_template("borrow_records.html", rows=rows, **ctx)
+
+
+@app.route("/borrow/records.csv")
+@login_required
+def borrow_records_csv():
+    """导出当前筛选条件下的借阅记录 CSV（复用同一查询与权限隔离逻辑）。"""
+    rows, ctx = _query_borrow_records()
+    headers = ["借阅号", "读者编号", "读者", "读者类别", "部门", "班级", "书名", "ISBN", "条码",
+               "图书分类", "借出日期", "应还日期", "实还日期", "续借次数", "状态", "超期天数"]
+    data = [(r["borrow_id"], r["reader_id"], r["reader_name"], r["type_name"], r["dept"],
+             r["class_name"], r["book_title"], r["isbn"], r["barcode"], r["category_name"],
+             r["borrow_date"], r["due_date"], r["return_date"] or "", r["renew_count"],
+             r["status"], r["overdue_days"]) for r in rows]
+    return _csv_response("borrow_records.csv", headers, data)
 
 
 # --------------------------------------------------------------------------
 # 借阅史与借阅次数统计（图书被借史 + 按读者/图书统计；读者仅查本人）
 # --------------------------------------------------------------------------
-@app.route("/borrow/stats")
-@login_required
-def borrow_stats():
+def _borrow_stats_data():
+    """按当前登录身份取统计与借阅史数据；读者仅返回本人相关记录。"""
     is_staff = _circ_staff()
     my_reader = _my_reader_id()
     isbn = request.args.get("isbn", "").strip()
@@ -1853,8 +1889,52 @@ def borrow_stats():
                               WHERE isbn=%s AND reader_id=%s
                               ORDER BY borrow_date DESC, borrow_id DESC""", (isbn, my_reader))
 
-    return render_template("borrow_stats.html", is_staff=is_staff, my_reader=my_reader,
-                           book_stat=book_stat, reader_stat=reader_stat, book_hist=book_hist, isbn=isbn)
+    return dict(is_staff=is_staff, my_reader=my_reader, isbn=isbn,
+                book_stat=book_stat, reader_stat=reader_stat, book_hist=book_hist)
+
+
+@app.route("/borrow/stats")
+@login_required
+def borrow_stats():
+    return render_template("borrow_stats.html", **_borrow_stats_data())
+
+
+@app.route("/borrow/stats/books.csv")
+@login_required
+def borrow_stats_books_csv():
+    """导出图书借阅次数排行 CSV（读者仅导出本人借过的书）。"""
+    ctx = _borrow_stats_data()
+    headers = ["ISBN", "书名", "作者", "分类代码", "分类名称", "被借册次", "借阅人数"]
+    data = [(b["isbn"], b["title"], b["author"] or "", b["category_code"], b["category_name"],
+             b["borrow_cnt"], b["reader_cnt"]) for b in ctx["book_stat"]]
+    return _csv_response("borrow_book_stat.csv", headers, data)
+
+
+@app.route("/borrow/stats/readers.csv")
+@login_required
+def borrow_stats_readers_csv():
+    """导出读者借阅次数统计 CSV（读者仅导出本人一行）。"""
+    ctx = _borrow_stats_data()
+    headers = ["读者编号", "读者姓名", "校区编号", "部门", "班级", "读者类别",
+               "累计借阅", "在借", "超期", "已还", "续借合计"]
+    data = [(r["reader_id"], r["reader_name"], r["campus_no"], r["dept"], r["class_name"],
+             r["type_name"], r["borrow_total"], r["holding_cnt"], r["overdue_cnt"],
+             r["returned_cnt"], r["renew_total"]) for r in ctx["reader_stat"]]
+    return _csv_response("borrow_reader_stat.csv", headers, data)
+
+
+@app.route("/borrow/stats/history.csv")
+@login_required
+def borrow_stats_history_csv():
+    """导出指定 ISBN 的图书被借阅史 CSV（读者仅导出本人记录）。"""
+    ctx = _borrow_stats_data()
+    headers = ["借阅号", "ISBN", "书名", "作者", "条码", "读者编号", "读者", "校区编号",
+               "借出日期", "应还日期", "实还日期", "续借次数", "状态"]
+    data = [(h["borrow_id"], h["isbn"], h["title"], h["author"] or "", h["barcode"],
+             h["reader_id"], h["reader_name"], h["campus_no"], h["borrow_date"],
+             h["due_date"], h["return_date"] or "", h["renew_count"], h["status"])
+            for h in ctx["book_hist"]]
+    return _csv_response("borrow_book_history.csv", headers, data)
 
 
 if __name__ == "__main__":
