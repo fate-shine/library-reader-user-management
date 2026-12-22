@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}借阅史与统计{% endblock %}
+{% block body %}
+<h2 class="page-title">借阅史与借阅次数统计</h2>
+<div class="sub">{% if is_staff %}图书被借阅史 + 按读者/图书的借阅次数排行。{% else %}读者登录后自动锁定，仅显示本人借阅相关统计与借阅史。{% endif %}</div>
+
+<div class="grid g2">
+  <div class="card" style="padding:0; overflow:auto">
+    <h3 style="padding:12px 16px 0">图书借阅次数排行{% if not is_staff %}（我借过的书）{% endif %}</h3>
+    <table class="tbl">
+      <tr><th>书名</th><th>分类</th><th>被借册次</th><th>借阅人数</th></tr>
+      {% for b in book_stat %}
+      <tr>
+        <td><a href="{{ url_for('borrow_stats', isbn=b.isbn) }}">{{ b.title }}</a></td>
+        <td><span class="badge b-blue">{{ b.category_code }}</span> {{ b.category_name }}</td>
+        <td>{{ b.borrow_cnt }}</td>
+        <td>{{ b.reader_cnt }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">暂无数据</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="card" style="padding:0; overflow:auto">
+    <h3 style="padding:12px 16px 0">读者借阅次数统计{% if not is_staff %}（本人）{% endif %}</h3>
+    <table class="tbl">
+      <tr><th>读者</th><th>类别</th><th>累计借阅</th><th>在借</th><th>超期</th><th>已还</th><th>续借合计</th></tr>
+      {% for r in reader_stat %}
+      <tr>
+        <td>{{ r.reader_name }} <span class="muted mono">({{ r.reader_id }})</span></td>
+        <td>{{ r.type_name }}</td>
+        <td>{{ r.borrow_total }}</td>
+        <td>{{ r.holding_cnt }}</td>
+        <td>{% if r.overdue_cnt > 0 %}<span class="b-red">{{ r.overdue_cnt }}</span>{% else %}0{% endif %}</td>
+        <td>{{ r.returned_cnt }}</td>
+        <td>{{ r.renew_total }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">暂无数据</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="card" style="padding:0; overflow:auto">
+  <h3 style="padding:12px 16px 0">图书被借阅史{% if isbn %}（{{ isbn }}）{% else %}（点击上表书名查看）{% endif %}</h3>
+  <table class="tbl">
+    <tr><th>书名</th><th>条码</th><th>读者</th><th>借出</th><th>应还</th><th>实还</th><th>续借</th><th>状态</th></tr>
+    {% for h in book_hist %}
+    <tr>
+      <td>{{ h.title }}</td>
+      <td class="mono">{{ h.barcode }}</td>
+      <td>{{ h.reader_name }} <span class="muted mono">({{ h.reader_id }})</span></td>
+      <td>{{ h.borrow_date }}</td>
+      <td>{{ h.due_date }}</td>
+      <td>{{ h.return_date or '-' }}</td>
+      <td>{{ h.renew_count }}</td>
+      <td><span class="badge {{ borrow_status_class(h.status) }}">{{ h.status }}</span></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">{{ '请选择一本书查看其被借阅史' if is_staff else '暂无借阅史' }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

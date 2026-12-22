@@ -53,6 +53,14 @@
   {% endif %}
   {% endif %}
 
+  <div class="nav-group">流通服务</div>
+  {% if 'borrow:lend' in g.perms %}
+  <a class="nav {% if ep == 'borrow_lend' %}active{% endif %}" href="{{ url_for('borrow_lend') }}">借阅办理</a>
+  {% endif %}
+  <a class="nav {% if ep == 'borrow_reserve' %}active{% endif %}" href="{{ url_for('borrow_reserve') }}">预约管理</a>
+  <a class="nav {% if ep == 'borrow_records' %}active{% endif %}" href="{{ url_for('borrow_records') }}">借阅记录</a>
+  <a class="nav {% if ep == 'borrow_stats' %}active{% endif %}" href="{{ url_for('borrow_stats') }}">借阅统计</a>
+
   {% if 'rule:view' in g.perms or 'tag:manage' in g.perms or 'profile:view' in g.perms %}
   <div class="nav-group">规则 · 画像</div>
   {% if 'rule:view' in g.perms %}

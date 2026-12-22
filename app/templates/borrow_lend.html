@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}借阅办理{% endblock %}
+{% block body %}
+<h2 class="page-title">借阅办理工作台</h2>
+<div class="sub">先输入读者编号完成身份验证（证件有效、无超期未还、无未缴罚款），再扫描馆藏条码校验在架/预留状态，确认后办理借出。借书与续借统一走数据库存储过程事务，并发防重借由 InnoDB 行锁保证。</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>① 读者身份验证</h3>
+    <form class="filter" method="get" action="{{ url_for('borrow_lend') }}">
+      <input type="text" name="reader_id" value="{{ reader_id }}" placeholder="读者编号，如 R20260001" style="width:210px">
+      <button class="btn btn-primary" type="submit">读卡验证</button>
+    </form>
+    {% if reader_info %}
+    <div style="margin-top:10px">
+      <p><strong>{{ reader_info.reader_name }}</strong> <span class="muted mono">{{ reader_info.reader_id }}</span>
+        <span class="badge {{ 'b-green' if reader_info.reader_status == '正常' else 'b-red' }}">{{ reader_info.reader_status }}</span>
+        <span class="badge {{ 'b-green' if reader_info.card_valid == 1 else 'b-red' }}">{{ '借书证有效' if reader_info.card_valid == 1 else '借书证无效' }}</span></p>
+      <p class="muted">{{ reader_info.type_name }} · 可借上限 {{ reader_info.max_borrow }} 册 / 单本 {{ reader_info.max_days }} 天 · 可续借 {{ reader_info.max_renew }} 次 · 借书证 {{ reader_info.card_no or '-' }}</p>
+      <table class="tbl">
+        <tr><th>当前在借</th><th>超期未还</th><th>未缴罚款(笔)</th><th>未缴金额</th></tr>
+        <tr>
+          <td>{{ reader_info.holding_cnt }}</td>
+          <td>{% if reader_info.overdue_cnt > 0 %}<span class="badge b-red">{{ reader_info.overdue_cnt }}</span>{% else %}{{ reader_info.overdue_cnt }}{% endif %}</td>
+          <td>{% if reader_info.unpaid_cnt > 0 %}<span class="badge b-red">{{ reader_info.unpaid_cnt }}</span>{% else %}{{ reader_info.unpaid_cnt }}{% endif %}</td>
+          <td>¥{{ reader_info.unpaid_amount }}</td>
+        </tr>
+      </table>
+      {% if reader_info.card_valid != 1 %}<p class="b-red" style="margin-top:6px">⚠ 借书证无效，借书将被拒绝。</p>{% endif %}
+      {% if reader_info.overdue_cnt > 0 %}<p class="b-red" style="margin-top:6px">⚠ 有超期未还图书，须先归还并处理逾期。</p>{% endif %}
+      {% if reader_info.unpaid_cnt > 0 %}<p class="b-red" style="margin-top:6px">⚠ 有未缴罚款，缴清后方可借阅。</p>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>② 扫描馆藏 / 借出</h3>
+    <form class="filter" method="get" action="{{ url_for('borrow_lend') }}">
+      <input type="hidden" name="reader_id" value="{{ reader_id }}">
+      <input type="text" name="barcode" value="{{ barcode }}" placeholder="馆藏条码，如 CP-2026-000001" style="width:210px">
+      <button class="btn" type="submit">识别图书</button>
+    </form>
+    {% if copy_info %}
+    <div style="margin-top:10px">
+      <p><strong>{{ copy_info.title }}</strong> <span class="muted mono">{{ copy_info.isbn }}</span></p>
+      <p class="muted">{{ copy_info.author or '佚名' }} · {{ copy_info.category_name }} · 架位 {{ copy_info.shelf_code or '-' }}</p>
+      <p>馆藏状态：
+        <span class="badge {{ copy_status_class(copy_info.status) }}">{{ copy_status_name(copy_info.status) }}</span>
+        {% if copy_info.status == 'RESERVED' %}<span class="b-red">（已被预约保留，仅预约读者本人可借）</span>{% endif %}
+      </p>
+      <form class="inline-form" method="post" action="{{ url_for('borrow_lend') }}">
+        <input type="hidden" name="reader_id" value="{{ reader_id }}">
+        <input type="hidden" name="barcode" value="{{ barcode }}">
+        <button class="btn btn-primary" type="submit"
+          {% if not reader_info or copy_info.status not in ('ON_SHELF','RESERVED') %}disabled title="读者未验证或图书不可借"{% endif %}>确认借书</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="padding:0; overflow:auto">
+  <h3 style="padding:12px 16px 0">③ 当前在借{% if reader_id %}（{{ reader_id }}）{% endif %}</h3>
+  <table class="tbl">
+    <tr><th>借阅号</th><th>书名</th><th>馆藏条码</th><th>借出日期</th><th>应还日期</th><th>续借</th><th>状态</th><th>操作</th></tr>
+    {% for h in holding %}
+    <tr>
+      <td class="mono">{{ h.borrow_id }}</td>
+      <td>{{ h.book_title }}</td>
+      <td class="mono">{{ h.barcode }}</td>
+      <td>{{ h.borrow_date }}</td>
+      <td>{{ h.due_date }}</td>
+      <td>{{ h.renew_count }}</td>
+      <td><span class="badge {{ borrow_status_class(h.status) }}">{{ h.status }}</span></td>
+      <td class="act">
+        <form class="inline-form" method="post" action="{{ url_for('borrow_renew') }}">
+          <input type="hidden" name="borrow_id" value="{{ h.borrow_id }}">
+          <button class="btn btn-sm" type="submit" {% if h.status != '借出' %}disabled title="非借出状态不可续借"{% endif %}>续借</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">暂无在借图书</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card" style="padding:0; overflow:auto">
+  <h3 style="padding:12px 16px 0">最近借出记录</h3>
+  <table class="tbl">
+    <tr><th>读者</th><th>书名</th><th>条码</th><th>借出</th><th>应还</th><th>状态</th></tr>
+    {% for r in recent %}
+    <tr>
+      <td>{{ r.reader_name }} <span class="muted mono">{{ r.reader_id }}</span></td>
+      <td>{{ r.book_title }}</td>
+      <td class="mono">{{ r.barcode }}</td>
+      <td>{{ r.borrow_date }}</td>
+      <td>{{ r.due_date }}</td>
+      <td><span class="badge {{ borrow_status_class(r.status) }}">{{ r.status }}</span></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">暂无借阅记录</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
