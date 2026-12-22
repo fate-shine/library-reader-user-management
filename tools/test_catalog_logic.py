@@ -166,6 +166,8 @@ class CatalogPageTest(unittest.TestCase):
         def fake_one(sql, args=None):
             if "FROM sys_user WHERE user_id" in sql:
                 return USER
+            if "COUNT(*) AS total" in sql:
+                return {"total": 1}
             if "COUNT(DISTINCT b.isbn)" in sql:
                 return total_row or {"title_cnt": 2, "total_copies": 40, "on_shelf": 26, "borrowed": 12,
                                      "reserved": 1, "other_copies": 1}

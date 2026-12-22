@@ -1,7 +1,7 @@
 -- =============================================================
 -- 图书管理系统 · 数据库总脚本（由 tools/merge_sql.py 自动合并，请勿手工修改）
 -- DBMS: MySQL 8.0    字符集: utf8mb4    引擎: InnoDB
--- 组成：01_schema.sql、02_seed.sql、03_views.sql、04_triggers.sql、05_procedures.sql、06_privileges.sql、08_cataloging.sql、09_recommend.sql（07_test.sql 除外）
+-- 组成：01_schema.sql、02_seed.sql、03_views.sql、04_triggers.sql、05_procedures.sql、06_privileges.sql、08_cataloging.sql、09_recommend.sql、10_repair_completion.sql（07_test.sql 除外）
 -- 用法：mysql -uroot -p --default-character-set=utf8mb4 < db/all_in_one.sql
 -- 说明：01_schema.sql 含 DROP DATABASE IF EXISTS libdb，重复执行会清空并重建数据库；
 --       07_test.sql 为验收测试脚本，不并入本总脚本。
@@ -3466,3 +3466,42 @@ SELECT '09_recommend.sql 执行完成' AS 说明,
        (SELECT COUNT(*) FROM v_book_borrow_rank WHERE borrow_cnt > 0) AS 有借阅书目数,
        (SELECT COUNT(*) FROM v_reader_cluster)                        AS 聚类读者数,
        (SELECT COUNT(*) FROM v_reader_recommend)                      AS 推荐结果条数;
+
+
+-- =============================================================
+-- >>>>> 文件：10_repair_completion.sql —— 馆藏修复完成与待上架交接
+-- =============================================================
+
+-- 确认维修完成：单册状态与操作日志在同一事务中提交。
+-- 本脚本适用于团队 libdb；不存在的条码、非待修复状态均拒绝。
+USE libdb;
+DROP PROCEDURE IF EXISTS sp_copy_repair_complete;
+DELIMITER $$
+CREATE PROCEDURE sp_copy_repair_complete(
+  IN p_barcode VARCHAR(30), IN p_operator INT, OUT p_msg VARCHAR(200)
+)
+BEGIN
+  DECLARE v_copy_id BIGINT DEFAULT NULL;
+  DECLARE v_status VARCHAR(20) DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+  SELECT copy_id, status INTO v_copy_id, v_status
+    FROM book_copy WHERE barcode = TRIM(p_barcode) FOR UPDATE;
+  IF v_copy_id IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '馆藏条码不存在';
+  END IF;
+  IF v_status <> 'PENDING_REPAIR' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '仅待修复的馆藏可以确认修复完成';
+  END IF;
+  UPDATE book_copy SET status = 'PENDING_SHELF' WHERE copy_id = v_copy_id;
+  CALL sp_log_operation(p_operator, '编目.确认修复', 'book_copy', TRIM(p_barcode),
+                        'SUCCESS', '维修完成并确认，状态变为待上架');
+  COMMIT;
+  SET p_msg = '已确认修复完成，请选择架位重新上架';
+END$$
+DELIMITER ;

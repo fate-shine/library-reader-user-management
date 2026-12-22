@@ -10,6 +10,11 @@
     <option value="">全部分类（含下级）</option>
     {% for c in cats %}<option value="{{ c.category_code }}" {% if cat == c.category_code %}selected{% endif %}>{{ '　' * c.depth }}{{ c.category_code }} {{ c.category_name }}</option>{% endfor %}
   </select>
+  <select name="sort" aria-label="排序方式">
+    <option value="title" {% if sort == 'title' %}selected{% endif %}>按书名</option>
+    <option value="newest" {% if sort == 'newest' %}selected{% endif %}>按出版日期</option>
+    <option value="available" {% if sort == 'available' %}selected{% endif %}>按可借数量</option>
+  </select>
   <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" name="available" value="1" {% if only_avail %}checked{% endif %}> 仅看有在架可借</label>
   <button class="btn btn-primary" type="submit">检索</button>
   <a class="btn" href="{{ url_for('catalog_search') }}">重置</a>
@@ -58,7 +63,11 @@
   {% endif %}
 </div>
 {% else %}
-<div class="card muted">没有检索到符合条件的书目，请调整关键词或分类条件。</div>
+<div class="card muted">{% if page > 1 %}当前页没有结果，请返回上一页。{% else %}没有检索到符合条件的书目，请调整关键词或分类条件。{% endif %}</div>
 {% endfor %}
-<div class="pager">共命中 {{ books|length }} 种书目（最多显示 100 种）。架位编码规则：区编码-架号-层号，例如 D-03-1 表示 D 区 3 号书架第 1 层。</div>
+<div class="pager">
+  共命中 {{ total }} 种书目 · 第 {{ page }} 页 · 每页 {{ page_size }} 种
+  {% if page > 1 %}<a class="btn btn-sm" href="{{ url_for('catalog_search', kw=kw, category=cat, available='1' if only_avail else '', sort=sort, page=page-1) }}">上一页</a>{% endif %}
+  {% if page * page_size < total %}<a class="btn btn-sm" href="{{ url_for('catalog_search', kw=kw, category=cat, available='1' if only_avail else '', sort=sort, page=page+1) }}">下一页</a>{% endif %}
+</div>
 {% endblock %}

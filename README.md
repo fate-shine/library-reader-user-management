@@ -57,6 +57,7 @@ library-reader-user-management/
 │  ├─ 07_test.sql            事务与业务规则测试（9 组用例）
 │  ├─ 08_cataloging.sql      编目与馆藏：9 张新表、5 函数、7 视图、3 触发器、18 存储过程、演示数据、权限
 │  ├─ 09_recommend.sql       借阅排行与读者聚类推荐（4 个视图 + 授权）
+│  ├─ 10_repair_completion.sql 修复完成后转待上架
 │  └─ all_in_one.sql         由 tools/merge_sql.py 合并的总脚本（01~06 + 08 + 09）
 ├─ docs/
 │  ├─ images/                E-R 图、功能结构图、状态流转图（PNG）
@@ -89,11 +90,14 @@ mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/05_proce
 mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/06_privileges.sql
 mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/08_cataloging.sql
 mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/09_recommend.sql
+mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/10_repair_completion.sql
 ```
 
-> 也可以直接执行合并后的总脚本一次完成（01~06 + 08 + 09）：
+> 也可以直接执行合并后的总脚本一次完成（01~06 + 08 + 09 + 10）：
 > `mysql -h127.0.0.1 -P3306 -uroot -p --default-character-set=utf8mb4 < db/all_in_one.sql`
 > （`python tools/merge_sql.py` 可在修改分脚本后重新生成；`01_schema.sql` 含 `DROP DATABASE IF EXISTS libdb`，重复执行会重建数据库）
+
+已有库仅增加修复交接过程时，先备份并只运行 `db/10_repair_completion.sql`；操作步骤与测试范围见 [阶段 5 使用说明](docs/阶段5-Flask编目使用与验证.md)。
 
 > `06_privileges.sql` 会创建程序使用的应用账号 `libapp`（密码 `Lib@2026`，仅允许 127.0.0.1 连接）；`08_cataloging.sql` 还会创建编目管理员的数据库角色 `r_catalog_admin` 与账号 `catalog_admin@localhost`（密码 `Catalog@2026`，最小授权）。
 
