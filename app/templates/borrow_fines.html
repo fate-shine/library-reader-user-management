@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}罚款与缴费{% endblock %}
+{% block body %}
+<h2 class="page-title">罚款与缴费</h2>
+<div class="sub">未缴单优先显示。请核实已实际收款，再登记全额结清。系统仅记录缴费结果。</div>
+<form class="filter" method="get">
+  <input type="text" name="kw" value="{{ kw }}" placeholder="读者编号、姓名或馆藏条码" style="width:240px">
+  <button class="btn btn-primary">查询</button>
+  <a class="btn" href="{{ url_for('borrow_fines') }}">全部罚款单</a>
+</form>
+<div class="card" style="padding:0;overflow:auto">
+<table class="tbl">
+  <tr><th>单号</th><th>读者</th><th>条码</th><th>类型</th><th>应缴</th><th>待缴</th><th>状态</th><th>缴费登记</th><th>操作</th></tr>
+  {% for f in rows %}
+  <tr>
+    <td>{{ f.fine_id }}</td><td>{{ f.reader_name }} · {{ f.reader_id }}</td>
+    <td class="mono">{{ f.barcode or '-' }}</td><td>{{ f.violation }}</td>
+    <td>¥{{ f.amount }}</td><td>¥{{ f.amount - f.paid_amount }}</td>
+    <td><span class="badge {{ 'b-red' if f.status == '未缴' else 'b-green' }}">{{ f.status }}</span></td>
+    <td>
+      {% if f.status == '未缴' %}
+      <form method="post" action="{{ url_for('borrow_pay', fid=f.fine_id) }}" onsubmit="return confirm('确认已收到该单剩余款项 ¥{{ f.amount - f.paid_amount }}？')">
+        <input type="hidden" name="kw" value="{{ kw }}">
+        <select name="pay_method" required aria-label="缴费方式">
+          <option value="">缴费方式</option>
+          {% for m in ['现金','扫码','校园卡'] %}<option>{{ m }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-sm btn-primary">登记缴费</button>
+      </form>
+      {% else %}
+      {{ f.pay_method or '历史缴费' }} {{ f.paid_at or '' }} {{ f.real_name or '' }}
+      {% endif %}
+    </td>
+    <td>{% if 'borrow:return' in g.perms and f.loan_status in ['借出','逾期'] %}
+      <a class="btn btn-sm" href="{{ url_for('borrow_return', barcode=f.barcode) }}">继续还书</a>
+    {% else %}—{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="9" class="muted">没有符合条件的罚款单</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

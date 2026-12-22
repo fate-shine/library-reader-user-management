@@ -2,7 +2,7 @@
 {% block title %}馆藏单册{% endblock %}
 {% block body %}
 <h2 class="page-title">馆藏单册</h2>
-<div class="sub">状态流转：待入库 →（确认入库）→ 待上架 →（上架，校验架位容量）→ 在架 →（移架 / 下架 / 注销）；借出、预约保留由流通业务写入；仅“在架”占实际架位。</div>
+<div class="sub">状态流转：待入库 →（确认入库）→ 待上架 →（上架，校验架位容量）→ 在架 →（移架 / 下架 / 注销）；在架和预约保留的图书占用架位。归还后按检查结果入库或送修。</div>
 
 <form class="filter" method="get" action="{{ url_for('catalog_copies') }}">
   <input type="text" name="kw" value="{{ kw }}" placeholder="馆藏条码 / 题名 / ISBN" style="width:220px">

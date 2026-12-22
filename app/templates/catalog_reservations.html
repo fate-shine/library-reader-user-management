@@ -4,7 +4,7 @@
 {% set rv_name = {'WAITING': '排队中', 'NOTIFIED': '已通知待取', 'PICKED': '已取书', 'EXPIRED': '超期失效', 'CANCELLED': '已取消'} %}
 {% set rv_cls = {'WAITING': 'b-orange', 'NOTIFIED': 'b-blue', 'PICKED': 'b-green', 'EXPIRED': 'b-gray', 'CANCELLED': 'b-gray'} %}
 <h2 class="page-title">预约到书通知</h2>
-<div class="sub">按预约先后（priority 小者优先）分配在架副本：一旦某书目有在架可分配单册，系统按队列顺序为“正常”读者保留该册并生成到书通知（保留期取借阅规则 reserve_keep_days）。同一读者同一书目仅允许一条有效预约。</div>
+<div class="sub">上架时按排队顺序自动分配本册。已在架的馆藏可手动分配，保留天数按读者类型确定。</div>
 
 <div class="grid g2">
   <div class="card">
@@ -20,7 +20,7 @@
       </select>
       <button class="btn btn-primary" type="submit">提交预约</button>
     </form>
-    <p class="muted" style="margin:4px 0 0">提交时校验：读者状态正常、未达最大预约数 max_reserve、该读者对该书目没有有效预约；优先级自动取该书目当前最大 priority + 1。</p>
+    <p class="muted" style="margin:4px 0 0">读者须持有效借书证、无超期未还图书和未缴罚款，且未达预约上限。同一书目不能重复预约。</p>
   </div>
   <div class="card">
     <h3>按预约数量排序发书</h3>

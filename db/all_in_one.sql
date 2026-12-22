@@ -1,7 +1,7 @@
 -- =============================================================
 -- 图书管理系统 · 数据库总脚本（由 tools/merge_sql.py 自动合并，请勿手工修改）
 -- DBMS: MySQL 8.0    字符集: utf8mb4    引擎: InnoDB
--- 组成：01_schema.sql、02_seed.sql、03_views.sql、04_triggers.sql、05_procedures.sql、06_privileges.sql、08_cataloging.sql、09_recommend.sql、10_repair_completion.sql、10_borrow.sql（07_test.sql 除外）
+-- 组成：01_schema.sql、02_seed.sql、03_views.sql、04_triggers.sql、05_procedures.sql、06_privileges.sql、08_cataloging.sql、09_recommend.sql、10_repair_completion.sql、10_borrow.sql、11_return.sql（07_test.sql 除外）
 -- 用法：mysql -uroot -p --default-character-set=utf8mb4 < db/all_in_one.sql
 -- 说明：01_schema.sql 含 DROP DATABASE IF EXISTS libdb，重复执行会清空并重建数据库；
 --       07_test.sql 为验收测试脚本，不并入本总脚本。
@@ -572,43 +572,44 @@ INSERT INTO reader_tag (reader_id, tag_id, source, tagged_by) VALUES
 -- -------------------------------------------------------------
 -- 12. 借阅记录（接口表样例数据，供画像统计与补办校验使用）
 -- -------------------------------------------------------------
+-- 仅正常在借样例相对初始化日排期，保留借期长度，历史记录与逾期罚款单不变。
 INSERT INTO borrow_record (reader_id, barcode, book_title, category_code, borrow_date, due_date, return_date, renew_count, status) VALUES
 ('R20260001','TP-000101','数据库系统概论（第6版）','T','2026-09-01','2026-10-01','2026-09-20',0,'已还'),
 ('R20260001','TP-000102','C程序设计（第5版）','T','2026-10-10','2026-11-09','2026-11-05',0,'已还'),
-('R20260001','TP-000103','算法导论','T','2026-11-15','2026-12-15',NULL,0,'借出'),
-('R20260001','TP-000104','MySQL必知必会','T','2026-11-20','2026-12-20',NULL,0,'借出'),
-('R20260001','I-000101','活着','I','2026-12-01','2026-12-31',NULL,0,'借出'),
+('R20260001','TP-000103','算法导论','T',DATE_SUB(CURDATE(),INTERVAL 25 DAY),DATE_ADD(CURDATE(),INTERVAL 5 DAY),NULL,0,'借出'),
+('R20260001','TP-000104','MySQL必知必会','T',DATE_SUB(CURDATE(),INTERVAL 20 DAY),DATE_ADD(CURDATE(),INTERVAL 10 DAY),NULL,0,'借出'),
+('R20260001','I-000101','活着','I',DATE_SUB(CURDATE(),INTERVAL 9 DAY),DATE_ADD(CURDATE(),INTERVAL 21 DAY),NULL,0,'借出'),
 ('R20260002','I-000201','红楼梦','I','2026-08-15','2026-09-14','2026-09-30',0,'已还'),
 ('R20260002','I-000202','傲慢与偏见','I','2026-09-18','2026-10-18','2026-10-15',0,'已还'),
 ('R20260002','TP-000201','数据库系统概论（第6版）','T','2026-10-20','2026-11-19','2026-11-18',0,'已还'),
-('R20260002','H-000201','新概念英语（第四册）','H','2026-11-25','2026-12-25',NULL,0,'借出'),
+('R20260002','H-000201','新概念英语（第四册）','H',DATE_SUB(CURDATE(),INTERVAL 15 DAY),DATE_ADD(CURDATE(),INTERVAL 15 DAY),NULL,0,'借出'),
 ('R20260003','TP-000301','深入理解计算机系统','T','2026-10-15','2026-11-14',NULL,0,'逾期'),
 ('R20260004','TP-000401','数据库系统实现','T','2026-07-01','2026-08-30','2026-08-20',1,'已还'),
 ('R20260004','TP-000402','机器学习','T','2026-08-05','2026-10-04','2026-09-28',0,'已还'),
 ('R20260004','TP-000403','深度学习','T','2026-09-10','2026-11-09','2026-10-30',0,'已还'),
 ('R20260004','TP-000404','数据挖掘导论','T','2026-10-12','2026-12-11','2026-12-01',0,'已还'),
-('R20260004','TP-000405','高性能MySQL','T','2026-11-03','2027-01-02',NULL,0,'借出'),
-('R20260004','TP-000406','分布式系统原理与范型','T','2026-11-20','2027-01-19',NULL,0,'借出'),
+('R20260004','TP-000405','高性能MySQL','T',DATE_SUB(CURDATE(),INTERVAL 37 DAY),DATE_ADD(CURDATE(),INTERVAL 23 DAY),NULL,0,'借出'),
+('R20260004','TP-000406','分布式系统原理与范型','T',DATE_SUB(CURDATE(),INTERVAL 20 DAY),DATE_ADD(CURDATE(),INTERVAL 40 DAY),NULL,0,'借出'),
 ('R20260005','O-000501','数学分析（上册）','O','2026-09-03','2026-12-02','2026-11-20',0,'已还'),
 ('R20260005','O-000502','高等代数','O','2026-09-03','2026-12-02','2026-11-22',0,'已还'),
-('R20260005','O-000503','概率论与数理统计','O','2026-10-08','2027-01-06',NULL,0,'借出'),
-('R20260005','TP-000501','Python机器学习','T','2026-11-10','2027-02-08',NULL,0,'借出'),
+('R20260005','O-000503','概率论与数理统计','O',DATE_SUB(CURDATE(),INTERVAL 63 DAY),DATE_ADD(CURDATE(),INTERVAL 27 DAY),NULL,0,'借出'),
+('R20260005','TP-000501','Python机器学习','T',DATE_SUB(CURDATE(),INTERVAL 30 DAY),DATE_ADD(CURDATE(),INTERVAL 60 DAY),NULL,0,'借出'),
 ('R20260006','H-000601','英语国家社会与文化入门','H','2026-09-10','2026-12-09','2026-12-01',0,'已还'),
 ('R20260006','H-000602','圣经故事（英汉对照）','H','2026-09-25','2026-12-24','2026-12-10',0,'已还'),
-('R20260006','H-000603','剑桥商务英语','H','2026-11-01','2027-01-30',NULL,0,'借出'),
+('R20260006','H-000603','剑桥商务英语','H',DATE_SUB(CURDATE(),INTERVAL 39 DAY),DATE_ADD(CURDATE(),INTERVAL 51 DAY),NULL,0,'借出'),
 ('R20260007','I-000701','平凡的世界','I','2026-09-20','2026-10-05','2026-10-03',0,'已还'),
 ('R20260008','I-000801','朝花夕拾','I','2026-09-10','2026-10-10','2026-10-08',0,'已还'),
 ('R20260008','TP-000801','程序设计基础','T','2026-11-02','2026-12-02','2026-11-28',0,'已还'),
 ('R20260009','TP-000901','软件工程导论','T','2026-10-01','2026-11-30','2026-11-25',0,'已还'),
 ('R20260009','TP-000902','设计模式','T','2026-10-15','2026-12-14','2026-12-01',0,'已还'),
-('R20260009','TP-000903','考研数学复习全书','T','2026-11-05','2027-01-04',NULL,0,'借出'),
+('R20260009','TP-000903','考研数学复习全书','T',DATE_SUB(CURDATE(),INTERVAL 35 DAY),DATE_ADD(CURDATE(),INTERVAL 25 DAY),NULL,0,'借出'),
 ('R20260010','I-001001','边城','I','2026-09-12','2026-10-12','2026-10-09',0,'已还'),
 ('R20260010','I-001002','围城','I','2026-10-10','2026-11-09','2026-11-08',0,'已还'),
 ('R20260010','I-001003','平凡的世界','I','2026-11-12','2026-12-12','2026-12-05',0,'已还'),
-('R20260010','I-001004','百年孤独','I','2026-11-25','2026-12-25',NULL,0,'借出'),
+('R20260010','I-001004','百年孤独','I',DATE_SUB(CURDATE(),INTERVAL 15 DAY),DATE_ADD(CURDATE(),INTERVAL 15 DAY),NULL,0,'借出'),
 ('R20260011','TP-001101','数据库系统概论（第6版）','T','2026-10-20','2026-11-19','2026-11-18',0,'已还'),
 ('R20260011','TP-001102','计算机网络（第7版）','T','2026-11-08','2026-12-08','2026-12-03',0,'已还'),
-('R20260011','TP-001103','操作系统概念','T','2026-11-28','2026-12-28',NULL,0,'借出');
+('R20260011','TP-001103','操作系统概念','T',DATE_SUB(CURDATE(),INTERVAL 12 DAY),DATE_ADD(CURDATE(),INTERVAL 18 DAY),NULL,0,'借出');
 
 -- -------------------------------------------------------------
 -- 13. 罚款记录（赵一鸣有未缴逾期罚款；林晓雨已缴）
@@ -1237,6 +1238,9 @@ BEGIN
     IF v_unreturned > 0 THEN
       SET p_msg = CONCAT('尚有 ', v_unreturned, ' 册图书未归还，不能注销');
       ROLLBACK;
+    ELSEIF EXISTS (SELECT 1 FROM fine WHERE reader_id=p_reader_id AND status='未缴') THEN
+      SET p_msg = '尚有未缴罚款，请缴清后再注销';
+      ROLLBACK;
     ELSE
       SET @app_user = p_operator;
       UPDATE reader SET status = '注销' WHERE reader_id = p_reader_id;
@@ -1546,19 +1550,19 @@ BEGIN
 
     SELECT COUNT(*),
            IFNULL(SUM(b.borrow_date >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)), 0),
-           IFNULL(SUM(b.status = '逾期' OR (b.return_date IS NOT NULL AND b.return_date > b.due_date)), 0),
+           IFNULL(SUM(b.status = '逾期' OR COALESCE(b.return_date, CURDATE()) > b.due_date), 0),
            ROUND(AVG(CASE WHEN b.return_date IS NOT NULL THEN DATEDIFF(b.return_date, b.borrow_date) END), 1)
       INTO v_total, v_year, v_late, v_avg
       FROM borrow_record b
      WHERE b.reader_id = p_reader_id;
 
-    SELECT b.category_code, c.category_name
+    SELECT LEFT(b.category_code, 1), c.category_name
       INTO v_cat, v_catname
       FROM borrow_record b
-      LEFT JOIN book_category c ON c.category_code = b.category_code
+      LEFT JOIN book_category c ON c.category_code = LEFT(b.category_code, 1)
      WHERE b.reader_id = p_reader_id AND b.category_code IS NOT NULL
-     GROUP BY b.category_code, c.category_name
-     ORDER BY COUNT(*) DESC, b.category_code
+     GROUP BY LEFT(b.category_code, 1), c.category_name
+     ORDER BY COUNT(*) DESC, LEFT(b.category_code, 1)
      LIMIT 1;
 
     SET v_text = CONCAT(v_name, '（', v_type, '，', IFNULL(v_dept, '未填写单位'), '）：累计借阅 ', v_total,
@@ -1587,7 +1591,7 @@ BEGIN
       INSERT IGNORE INTO reader_tag (reader_id, tag_id, source, tagged_by) VALUES (p_reader_id, 7, '自动', 'system');
     END IF;
 
-    IF v_cat = 'H' OR (SELECT COUNT(*) FROM borrow_record b WHERE b.reader_id = p_reader_id AND b.category_code = 'H') >= 2 THEN
+    IF v_cat = 'H' OR (SELECT COUNT(*) FROM borrow_record b WHERE b.reader_id = p_reader_id AND LEFT(b.category_code, 1) = 'H') >= 2 THEN
       INSERT IGNORE INTO reader_tag (reader_id, tag_id, source, tagged_by) VALUES (p_reader_id, 3, '自动', 'system');
     END IF;
 
@@ -2124,6 +2128,21 @@ SELECT rv.reserve_id, rv.reader_id, rd.reader_name, rv.isbn, b.title,
   LEFT JOIN book_copy cp ON cp.copy_id = rv.copy_id
   LEFT JOIN shelf s ON s.shelf_id = cp.shelf_id;
 
+-- 资格按应还日即时判断。由 SELECT INTO 读取，避免在借阅记录索引上持有共享范围锁。
+CREATE OR REPLACE VIEW v_circulation_eligibility AS
+SELECT r.reader_id,
+       CASE WHEN r.status<>'正常' OR NOT EXISTS (
+                   SELECT 1 FROM library_card c WHERE c.reader_id=r.reader_id AND c.status='正常'
+                   AND (c.expire_date IS NULL OR c.expire_date>=CURDATE()))
+            THEN '借书证无效（未办理、已挂失或已过期）'
+            WHEN EXISTS (SELECT 1 FROM fine f WHERE f.reader_id=r.reader_id AND f.status='未缴')
+            THEN '存在未缴罚款，请先缴清'
+            WHEN EXISTS (SELECT 1 FROM borrow_record b WHERE b.reader_id=r.reader_id
+                         AND (b.status='逾期' OR (b.status='借出' AND b.due_date<CURDATE())))
+            THEN '存在超期未还图书，请先归还'
+       END AS block_reason
+  FROM reader r;
+
 -- =============================================================
 -- 五、触发器
 -- =============================================================
@@ -2184,6 +2203,7 @@ DROP PROCEDURE IF EXISTS sp_remove_copy;
 DROP PROCEDURE IF EXISTS sp_area_save;
 DROP PROCEDURE IF EXISTS sp_shelf_add;
 DROP PROCEDURE IF EXISTS sp_shelf_update_capacity;
+DROP PROCEDURE IF EXISTS sp_assign_reservations;
 DROP PROCEDURE IF EXISTS sp_reserve_add;
 DROP PROCEDURE IF EXISTS sp_notify_reservation;
 DROP PROCEDURE IF EXISTS sp_take_inventory_snapshot;
@@ -2575,6 +2595,8 @@ BEGIN
   DECLARE v_status   VARCHAR(20) DEFAULT NULL;
   DECLARE v_shelf_id INT         DEFAULT NULL;
   DECLARE v_cap      INT         DEFAULT 0;
+  DECLARE v_isbn     VARCHAR(20);
+  DECLARE v_count    INT DEFAULT 0;
   DECLARE v_occ      INT         DEFAULT 0;
   DECLARE v_err      VARCHAR(128) DEFAULT '';
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -2587,7 +2609,7 @@ BEGIN
   SET v_sc = UPPER(TRIM(IFNULL(p_shelf_code, '')));
   START TRANSACTION;
 
-  SELECT copy_id, status INTO v_copy_id, v_status FROM book_copy WHERE barcode = v_bc FOR UPDATE;
+  SELECT copy_id, status, isbn INTO v_copy_id, v_status, v_isbn FROM book_copy WHERE barcode = v_bc FOR UPDATE;
   IF v_copy_id IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '馆藏单册不存在';
   END IF;
@@ -2617,8 +2639,9 @@ BEGIN
 
   CALL sp_log_operation(p_operator, '编目.馆藏上架', 'book_copy', v_bc, 'SUCCESS',
        CONCAT('单册 ', v_bc, ' 上架至 ', v_sc, '（占用 ', v_occ + 1, '/', v_cap, '）'));
+  CALL sp_assign_reservations(v_isbn, v_copy_id, p_operator, v_count);
   COMMIT;
-  SET p_msg = CONCAT('单册 ', v_bc, ' 已上架至 ', v_sc);
+  SET p_msg = CONCAT('单册 ', v_bc, ' 已上架至 ', v_sc, IF(v_count>0, '，已为排队读者保留', ''));
 END$$
 
 -- 6.10 移架：ON_SHELF → 新架位（校验目标容量；原架位释放）
@@ -2950,41 +2973,41 @@ BEGIN
   END;
 
   START TRANSACTION;
-  IF NOT EXISTS (SELECT 1 FROM reader WHERE reader_id = p_reader_id AND status = '正常') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '读者不存在或已注销，不能办理预约';
+  SELECT rt.max_reserve INTO v_max FROM reader r JOIN reader_type rt ON rt.type_id=r.type_id
+   WHERE r.reader_id=p_reader_id FOR UPDATE OF r;
+  IF v_max IS NULL OR v_max=0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '读者不存在或该类型不允许预约';
   END IF;
-  SELECT title INTO v_title FROM book_title WHERE isbn = p_isbn;
+  SELECT block_reason INTO v_err FROM v_circulation_eligibility WHERE reader_id=p_reader_id;
+  IF v_err IS NOT NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_err;
+  END IF;
+  SELECT title INTO v_title FROM book_title WHERE isbn = p_isbn FOR UPDATE;
   IF v_title IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '书目不存在，不能预约';
   END IF;
   IF EXISTS (SELECT 1 FROM reservation WHERE reader_id = p_reader_id AND isbn = p_isbn AND active_flag = 1) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该读者已预约此书目且尚未办结，不能重复预约';
   END IF;
-  SELECT rt.max_reserve INTO v_max
-    FROM reader r JOIN reader_type rt ON rt.type_id = r.type_id WHERE r.reader_id = p_reader_id;
   SELECT COUNT(*) INTO v_active FROM reservation WHERE reader_id = p_reader_id AND active_flag = 1;
   IF v_active >= IFNULL(v_max, 0) THEN
     SET v_err = CONCAT('该读者已达最大预约册数（', IFNULL(v_max, 0), ' 册）');
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_err;
   END IF;
-  SELECT IFNULL(MAX(priority), 0) + 1 INTO v_prio FROM reservation WHERE isbn = p_isbn;
+  SELECT IFNULL(MAX(priority), 0) + 1 INTO v_prio FROM reservation WHERE isbn = p_isbn AND status='WAITING';
 
   INSERT INTO reservation (reader_id, isbn, apply_date, status, priority, remark)
-  VALUES (p_reader_id, p_isbn, CURDATE(), 'WAITING', v_prio, CONCAT('预约《', v_title, '》'));
+  VALUES (p_reader_id, p_isbn, CURDATE(), 'WAITING', v_prio, LEFT(CONCAT('预约《', v_title, '》'), 200));
   SET v_key = CONCAT(p_reader_id, '-', p_isbn);
   CALL sp_log_operation(p_operator, '编目.新增预约', 'reservation', v_key, 'SUCCESS',
        CONCAT('读者 ', p_reader_id, ' 预约《', v_title, '》，排队第 ', v_prio, ' 位'));
   COMMIT;
-  SET p_msg = CONCAT('已登记预约《', v_title, '》，排队第 ', v_prio, ' 位');
+  SET p_msg = CONCAT('已登记预约《', LEFT(v_title, 165), '》，排队第 ', v_prio, ' 位');
 END$$
 
--- 6.17 预约到书按册分配通知：按排队顺序为 WAITING 预约锁定在架单册并置 RESERVED
---      幂等：已分配的单册不再是 ON_SHELF、预约不再是 WAITING，重复调用不会重复通知
-CREATE PROCEDURE sp_notify_reservation(
-  IN  p_isbn     VARCHAR(20),
-  IN  p_operator INT,
-  OUT p_cnt      INT,
-  OUT p_msg      VARCHAR(200)
+-- 6.17 上架、释放和手动通知共用分配逻辑。调用方持有事务，指定单册时只分配这一册。
+CREATE PROCEDURE sp_assign_reservations(
+  IN p_isbn VARCHAR(20), IN p_copy_id BIGINT, IN p_operator INT, OUT p_cnt INT
 )
 BEGIN
   DECLARE v_rv     INT DEFAULT NULL;
@@ -2994,25 +3017,13 @@ BEGIN
   DECLARE v_copy   BIGINT DEFAULT NULL;
   DECLARE v_bc     VARCHAR(30) DEFAULT NULL;
   DECLARE v_due    DATE DEFAULT NULL;
-  DECLARE v_err    VARCHAR(128) DEFAULT '';
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION
-  BEGIN
-    ROLLBACK;
-    RESIGNAL;
-  END;
-
   SET p_cnt = 0;
-  START TRANSACTION;
-  IF NOT EXISTS (SELECT 1 FROM book_title WHERE isbn = p_isbn) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '书目不存在，无法分配预约';
-  END IF;
-
   notify_loop: LOOP
     SET v_rv = NULL; SET v_reader = NULL; SET v_copy = NULL; SET v_bc = NULL;
-    -- 只给状态正常的读者分配；已注销读者的 WAITING 预约保留但不占用单册
+    -- 当前不合格的读者保留排队记录，但不占用单册
     SELECT rv.reserve_id, rv.reader_id INTO v_rv, v_reader
       FROM reservation rv
-      JOIN reader r ON r.reader_id = rv.reader_id AND r.status = '正常'
+      JOIN v_circulation_eligibility e ON e.reader_id=rv.reader_id AND e.block_reason IS NULL
      WHERE rv.isbn = p_isbn AND rv.status = 'WAITING'
      ORDER BY rv.priority, rv.reserve_id
      LIMIT 1 FOR UPDATE;
@@ -3022,7 +3033,7 @@ BEGIN
 
     SELECT cp.copy_id, cp.barcode INTO v_copy, v_bc
       FROM book_copy cp
-     WHERE cp.isbn = p_isbn AND cp.status = 'ON_SHELF'
+     WHERE cp.isbn = p_isbn AND cp.status = 'ON_SHELF' AND (p_copy_id IS NULL OR cp.copy_id=p_copy_id)
      ORDER BY cp.copy_id
      LIMIT 1 FOR UPDATE;
     IF v_copy IS NULL THEN
@@ -3046,8 +3057,24 @@ BEGIN
     CALL sp_log_operation(p_operator, '编目.预约到书通知', 'book_copy', v_bc, 'SUCCESS',
          CONCAT('预约单 ', v_rv, '：为读者 ', v_reader, ' ', v_rname, ' 分配单册 ', v_bc, '，保留至 ', v_due));
     SET p_cnt = p_cnt + 1;
+    IF p_copy_id IS NOT NULL THEN LEAVE notify_loop; END IF;
   END LOOP;
+END$$
 
+CREATE PROCEDURE sp_notify_reservation(
+  IN p_isbn VARCHAR(20), IN p_operator INT, OUT p_cnt INT, OUT p_msg VARCHAR(200)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  IF NOT EXISTS (SELECT 1 FROM book_title WHERE isbn=p_isbn) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '书目不存在，无法分配预约';
+  END IF;
+  CALL sp_assign_reservations(p_isbn, NULL, p_operator, p_cnt);
   IF p_cnt = 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '没有可通知的预约，或该书目暂无在架可分配的单册';
   END IF;
@@ -3385,7 +3412,8 @@ SELECT b.isbn, b.title, b.author, b.category_code, c.category_name,
        RANK() OVER (ORDER BY COUNT(br.borrow_id) DESC) AS rank_no
   FROM book_title b
   JOIN book_category c ON c.category_code = b.category_code
-  LEFT JOIN borrow_record br ON br.book_title = b.title
+  LEFT JOIN book_copy cp ON cp.isbn = b.isbn
+  LEFT JOIN borrow_record br ON br.barcode = cp.barcode
  GROUP BY b.isbn, b.title, b.author, b.category_code, c.category_name;
 
 -- -------------------------------------------------------------
@@ -3439,7 +3467,8 @@ SELECT x.reader_id, x.reader_name, x.cluster_tag, x.isbn, x.title, x.author, x.c
       JOIN v_book_borrow_rank r ON LEFT(r.category_code, 1) = cl.top_code
      WHERE r.borrow_cnt > 0
        AND NOT EXISTS (SELECT 1 FROM borrow_record br
-                        WHERE br.reader_id = cl.reader_id AND br.book_title = r.title)
+                        JOIN book_copy cp ON cp.barcode = br.barcode
+                        WHERE br.reader_id = cl.reader_id AND cp.isbn = r.isbn)
   ) x
  WHERE x.rec_no <= 3;
 
@@ -3542,9 +3571,9 @@ SELECT r.reader_id, r.reader_name, r.campus_no, r.dept, r.class_name,
              AND (c.expire_date IS NULL OR c.expire_date >= CURDATE())
             THEN 1 ELSE 0 END                AS card_valid,
        (SELECT COUNT(*) FROM borrow_record br
-         WHERE br.reader_id = r.reader_id AND br.status = '借出')   AS borrowing_cnt,
+         WHERE br.reader_id = r.reader_id AND br.status = '借出' AND br.due_date>=CURDATE()) AS borrowing_cnt,
        (SELECT COUNT(*) FROM borrow_record br
-         WHERE br.reader_id = r.reader_id AND br.status = '逾期')   AS overdue_cnt,
+         WHERE br.reader_id = r.reader_id AND (br.status='逾期' OR (br.status='借出' AND br.due_date<CURDATE()))) AS overdue_cnt,
        (SELECT COUNT(*) FROM borrow_record br
          WHERE br.reader_id = r.reader_id AND br.status IN ('借出','逾期')) AS holding_cnt,
        (SELECT COUNT(*) FROM fine f
@@ -3559,12 +3588,11 @@ SELECT r.reader_id, r.reader_name, r.campus_no, r.dept, r.class_name,
 CREATE OR REPLACE VIEW v_borrow_detail AS
 SELECT br.borrow_id,
        br.reader_id, r.reader_name, r.campus_no, r.dept, r.class_name, rt.type_name,
-       br.barcode, cp.isbn, bt.title AS book_title, bt.author,
+       br.barcode, cp.isbn, COALESCE(bt.title, br.book_title) AS book_title, bt.author,
        br.category_code, c.category_name,
-       br.borrow_date, br.due_date, br.return_date, br.renew_count, br.status,
-       CASE WHEN br.return_date IS NULL AND br.due_date < CURDATE()
-                 THEN DATEDIFF(CURDATE(), br.due_date)
-            ELSE 0 END                        AS overdue_days
+       br.borrow_date, br.due_date, br.return_date, br.renew_count,
+       IF(br.status='借出' AND br.due_date<CURDATE(), '逾期', br.status) AS status,
+       GREATEST(0, DATEDIFF(COALESCE(br.return_date, CURDATE()), br.due_date)) AS overdue_days
   FROM borrow_record br
   JOIN reader r          ON r.reader_id = br.reader_id
   JOIN reader_type rt    ON rt.type_id = r.type_id
@@ -3576,7 +3604,8 @@ SELECT br.borrow_id,
 CREATE OR REPLACE VIEW v_book_borrow_history AS
 SELECT br.borrow_id, cp.isbn, bt.title, bt.author, br.barcode,
        br.reader_id, r.reader_name, r.campus_no,
-       br.borrow_date, br.due_date, br.return_date, br.renew_count, br.status
+       br.borrow_date, br.due_date, br.return_date, br.renew_count,
+       IF(br.status='借出' AND br.due_date<CURDATE(), '逾期', br.status) AS status
   FROM borrow_record br
   LEFT JOIN book_copy cp ON cp.barcode = br.barcode
   LEFT JOIN book_title bt ON bt.isbn = cp.isbn
@@ -3587,7 +3616,7 @@ CREATE OR REPLACE VIEW v_reader_borrow_stat AS
 SELECT r.reader_id, r.reader_name, r.campus_no, r.dept, r.class_name, rt.type_name,
        COUNT(br.borrow_id) AS borrow_total,
        IFNULL(SUM(br.status IN ('借出','逾期')), 0) AS holding_cnt,
-       IFNULL(SUM(br.status = '逾期'), 0) AS overdue_cnt,
+       IFNULL(SUM(br.status='逾期' OR (br.status='借出' AND br.due_date<CURDATE())), 0) AS overdue_cnt,
        IFNULL(SUM(br.status = '已还'), 0) AS returned_cnt,
        IFNULL(SUM(br.renew_count), 0) AS renew_total
   FROM reader r
@@ -3635,7 +3664,7 @@ BEGIN
   DECLARE v_max_borrow INT          DEFAULT 0;
   DECLARE v_max_days   INT          DEFAULT 0;
   DECLARE v_holding    INT          DEFAULT 0;
-  DECLARE v_overdue    INT          DEFAULT 0;
+  DECLARE v_res_due    DATE         DEFAULT NULL;
   DECLARE v_reserve_id INT          DEFAULT NULL;
   DECLARE v_res_reader VARCHAR(20)  DEFAULT NULL;
   DECLARE v_due        DATE         DEFAULT NULL;
@@ -3655,28 +3684,15 @@ BEGIN
     INTO v_rt_id, v_max_borrow, v_max_days
     FROM reader r
     JOIN reader_type rt ON rt.type_id = r.type_id
-   WHERE r.reader_id = p_reader_id AND r.status = '正常';
+   WHERE r.reader_id = p_reader_id AND r.status = '正常' FOR UPDATE OF r;
   IF v_rt_id IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '借书失败：读者不存在或已注销';
   END IF;
 
-  -- 2) 借书证有效（未挂失、未注销、未过期）
-  IF NOT EXISTS (SELECT 1 FROM library_card c
-                  WHERE c.reader_id = p_reader_id AND c.status = '正常'
-                    AND (c.expire_date IS NULL OR c.expire_date >= CURDATE())) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '借书失败：借书证无效（未办理/已挂失/已过期），请先到读者管理处理';
-  END IF;
-
-  -- 3) 无未缴罚款
-  IF EXISTS (SELECT 1 FROM fine f WHERE f.reader_id = p_reader_id AND f.status = '未缴') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '借书失败：存在未缴罚款，缴清后方可借阅';
-  END IF;
-
-  -- 4) 无超期未还
-  SELECT COUNT(*) INTO v_overdue FROM borrow_record br
-   WHERE br.reader_id = p_reader_id AND br.status = '逾期';
-  IF v_overdue > 0 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '借书失败：存在超期未还图书，请先归还并处理逾期';
+  -- 2~4) 有效证、未缴罚款与逾期。先锁读者，防止并发借不同册突破上限。
+  SELECT block_reason INTO v_err FROM v_circulation_eligibility WHERE reader_id=p_reader_id;
+  IF v_err IS NOT NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_err;
   END IF;
 
   -- 5) 锁定目标馆藏单册（并发防重借：FOR UPDATE 行锁）
@@ -3694,12 +3710,15 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '借书失败：该书已被借出';
   ELSEIF v_status = 'RESERVED' THEN
     -- 被预约保留的书：仅对应预约读者可借，借出后核销预约
-    SELECT rv.reserve_id, rv.reader_id INTO v_reserve_id, v_res_reader
+    SELECT rv.reserve_id, rv.reader_id, rv.due_date INTO v_reserve_id, v_res_reader, v_res_due
       FROM reservation rv
      WHERE rv.copy_id = v_copy_id AND rv.status = 'NOTIFIED'
-     ORDER BY rv.reserve_id LIMIT 1;
+     ORDER BY rv.reserve_id LIMIT 1 FOR UPDATE;
     IF v_reserve_id IS NULL OR v_res_reader <> p_reader_id THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '借书失败：该书已被他人预约保留，仅预约读者本人可借';
+    END IF;
+    IF v_res_due IS NULL OR v_res_due < CURDATE() THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '预约保留已过期，请先释放过期预约';
     END IF;
   ELSEIF v_status <> 'ON_SHELF' THEN
     SET v_err = CONCAT('借书失败：该书当前状态为 ', v_status, '，不可外借');
@@ -3739,7 +3758,7 @@ BEGIN
   -- 12) 核销预约（预约读者本人取书）
   IF v_reserve_id IS NOT NULL THEN
     UPDATE reservation
-       SET status = 'PICKED', remark = CONCAT(IFNULL(remark, ''), ' [已借出]')
+       SET status = 'PICKED', remark = CONCAT(LEFT(IFNULL(remark, ''), 190), ' [已借出]')
      WHERE reserve_id = v_reserve_id;
   END IF;
 
@@ -3764,7 +3783,7 @@ BEGIN
   DECLARE v_due        DATE         DEFAULT NULL;
   DECLARE v_renew      TINYINT      DEFAULT 0;
   DECLARE v_barcode    VARCHAR(30)  DEFAULT NULL;
-  DECLARE v_title      VARCHAR(100) DEFAULT NULL;
+  DECLARE v_title      VARCHAR(200) DEFAULT NULL;
   DECLARE v_isbn       VARCHAR(20)  DEFAULT NULL;
   DECLARE v_max_renew  INT          DEFAULT 0;
   DECLARE v_renew_days INT          DEFAULT 0;
@@ -3793,6 +3812,11 @@ BEGIN
   END IF;
   IF v_due < CURDATE() THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '续借失败：该书已超期，请先归还并处理逾期';
+  END IF;
+
+  SELECT block_reason INTO v_err FROM v_circulation_eligibility WHERE reader_id=v_reader;
+  IF v_err IS NOT NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_err;
   END IF;
 
   -- 读者类型的续借参数
@@ -3839,6 +3863,8 @@ CREATE PROCEDURE sp_cancel_reservation(
 BEGIN
   DECLARE v_status VARCHAR(10) DEFAULT NULL;
   DECLARE v_copy   BIGINT      DEFAULT NULL;
+  DECLARE v_isbn   VARCHAR(20);
+  DECLARE v_count  INT DEFAULT 0;
   DECLARE v_bc     VARCHAR(30) DEFAULT NULL;
   DECLARE v_err    VARCHAR(200) DEFAULT '';
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -3849,7 +3875,7 @@ BEGIN
 
   START TRANSACTION;
 
-  SELECT rv.status, rv.copy_id INTO v_status, v_copy
+  SELECT rv.status, rv.copy_id, rv.isbn INTO v_status, v_copy, v_isbn
     FROM reservation rv
    WHERE rv.reserve_id = p_reserve_id
    FOR UPDATE;
@@ -3869,42 +3895,37 @@ BEGIN
   END IF;
 
   UPDATE reservation
-     SET status = 'CANCELLED', remark = CONCAT(IFNULL(remark, ''), ' [已取消]')
+     SET status = 'CANCELLED', remark = CONCAT(LEFT(IFNULL(remark, ''), 190), ' [已取消]')
    WHERE reserve_id = p_reserve_id;
 
+  IF v_copy IS NOT NULL THEN
+    CALL sp_assign_reservations(v_isbn, v_copy, p_operator, v_count);
+  END IF;
   CALL sp_log_operation(p_operator, '流通.取消预约', 'reservation', p_reserve_id, 'SUCCESS',
        CONCAT('取消预约单 ', p_reserve_id, IF(v_bc IS NOT NULL, CONCAT('，释放单册 ', v_bc), '')));
 
   COMMIT;
   SET p_msg = IF(v_bc IS NOT NULL,
-                 CONCAT('预约已取消，保留单册 ', v_bc, ' 已释放回架'),
+                 CONCAT('预约已取消，保留单册 ', v_bc, IF(v_count>0, ' 已顺延分配', ' 已释放回架')),
                  '预约已取消');
 END$$
 
 -- 2.4 预约超期自动释放（每日执行）：NOTIFIED 超保留期未取 → EXPIRED，释放单册回架，
 --     并顺延通知下一位排队读者（重新锁定在架单册并置 NOTIFIED）。
---     实现：阶段 A 用临时表 + 批量 UPDATE 一次性置过期并释放单册（避免逐行游标）；
---           阶段 B 遍历受影响 ISBN，用标量子查询取队首 + FOR UPDATE 锁定，避免
---           NOT FOUND 信号在游标与 SELECT INTO 之间互相污染。
+--     仅释放仍然超期的预约，按本次释放的实际单册顺延，复用编目分配逻辑。
 CREATE PROCEDURE sp_release_expired_reservations(
-  IN  p_operator INT,
-  OUT p_cnt      INT,
-  OUT p_msg      VARCHAR(200)
+  IN p_operator INT, OUT p_cnt INT, OUT p_msg VARCHAR(200)
 )
 BEGIN
-  DECLARE v_total   INT         DEFAULT 0;
-  DECLARE v_done    INT         DEFAULT 0;
-  DECLARE v_isbn2   VARCHAR(20) DEFAULT NULL;
-  DECLARE v_rv2     INT         DEFAULT NULL;
-  DECLARE v_reader2 VARCHAR(20) DEFAULT NULL;
-  DECLARE v_rname   VARCHAR(30) DEFAULT NULL;
-  DECLARE v_keep    INT         DEFAULT 3;
-  DECLARE v_copy2   BIGINT      DEFAULT NULL;
-  DECLARE v_bc2     VARCHAR(30) DEFAULT NULL;
-  DECLARE v_due2    DATE        DEFAULT NULL;
-
-  DECLARE cur_isbn CURSOR FOR
-    SELECT DISTINCT isbn FROM tmp_released ORDER BY isbn;
+  DECLARE v_total INT DEFAULT 0;
+  DECLARE v_done INT DEFAULT 0;
+  DECLARE v_rv INT;
+  DECLARE v_copy BIGINT;
+  DECLARE v_isbn VARCHAR(20);
+  DECLARE v_count INT;
+  DECLARE expired CURSOR FOR
+    SELECT reserve_id, copy_id, isbn FROM reservation
+     WHERE status='NOTIFIED' AND due_date<CURDATE() ORDER BY reserve_id FOR UPDATE;
   DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
@@ -3912,95 +3933,19 @@ BEGIN
     RESIGNAL;
   END;
 
-  SET p_cnt = 0;
-  SET p_msg = '';
   START TRANSACTION;
-
-  -- 阶段 A：找出所有超期未取的 NOTIFIED 预约，一次性置 EXPIRED 并释放单册回架
-  DROP TEMPORARY TABLE IF EXISTS tmp_released;
-  CREATE TEMPORARY TABLE tmp_released (
-    reserve_id INT PRIMARY KEY,
-    copy_id    BIGINT,
-    isbn       VARCHAR(20)
-  );
-
-  INSERT INTO tmp_released (reserve_id, copy_id, isbn)
-  SELECT reserve_id, copy_id, isbn
-    FROM reservation
-   WHERE status = 'NOTIFIED' AND due_date < CURDATE();
-
-  SET v_total = (SELECT COUNT(*) FROM tmp_released);
-
-  IF v_total > 0 THEN
-    -- 释放被过期预约锁定的单册（预约保留 → 在架，架位保持原值）
-    UPDATE book_copy cp
-      JOIN tmp_released t ON t.copy_id = cp.copy_id
-       SET cp.status = 'ON_SHELF'
-     WHERE cp.status = 'RESERVED';
-    -- 置预约状态为逾期失效
-    UPDATE reservation rv
-      JOIN tmp_released t ON t.reserve_id = rv.reserve_id
-       SET rv.status = 'EXPIRED', rv.remark = CONCAT(IFNULL(rv.remark, ''), ' [超期未取，已释放]');
-
-    -- 阶段 B：对每个受影响 ISBN，顺延通知下一位排队读者
-    OPEN cur_isbn;
-    SET v_done = 0;
-    read_isbn: LOOP
-      FETCH cur_isbn INTO v_isbn2;
-      IF v_done = 1 THEN
-        LEAVE read_isbn;
-      END IF;
-
-      notify_loop: LOOP
-        -- 标量子查询找下一位 WAITING（正常读者），不触发 NOT FOUND
-        SET v_rv2 = (SELECT rv.reserve_id
-                       FROM reservation rv
-                       JOIN reader r ON r.reader_id = rv.reader_id AND r.status = '正常'
-                      WHERE rv.isbn = v_isbn2 AND rv.status = 'WAITING'
-                      ORDER BY rv.priority, rv.reserve_id
-                      LIMIT 1);
-        IF v_rv2 IS NULL THEN
-          LEAVE notify_loop;
-        END IF;
-        -- 锁定该预约行并取读者
-        SELECT reader_id INTO v_reader2 FROM reservation WHERE reserve_id = v_rv2 FOR UPDATE;
-
-        -- 标量子查询找一册在架可分配单册
-        SET v_copy2 = (SELECT cp.copy_id
-                         FROM book_copy cp
-                        WHERE cp.isbn = v_isbn2 AND cp.status = 'ON_SHELF'
-                        ORDER BY cp.copy_id
-                        LIMIT 1);
-        IF v_copy2 IS NULL THEN
-          LEAVE notify_loop;
-        END IF;
-        -- 锁定单册（并发防抢）
-        SELECT barcode INTO v_bc2 FROM book_copy WHERE copy_id = v_copy2 FOR UPDATE;
-
-        SELECT rt.reserve_keep_days INTO v_keep
-          FROM reservation rv
-          JOIN reader r ON r.reader_id = rv.reader_id
-          JOIN reader_type rt ON rt.type_id = r.type_id
-         WHERE rv.reserve_id = v_rv2;
-        SET v_keep = IF(IFNULL(v_keep, 0) <= 0, 3, v_keep);
-        SET v_due2 = DATE_ADD(CURDATE(), INTERVAL v_keep DAY);
-
-        UPDATE book_copy SET status = 'RESERVED' WHERE copy_id = v_copy2;
-        UPDATE reservation
-           SET status = 'NOTIFIED', copy_id = v_copy2, notify_date = CURDATE(), due_date = v_due2
-         WHERE reserve_id = v_rv2;
-
-        SELECT reader_name INTO v_rname FROM reader WHERE reader_id = v_reader2;
-        CALL sp_log_operation(p_operator, '流通.预约顺延', 'book_copy', v_bc2, 'SUCCESS',
-             CONCAT('预约单 ', v_rv2, '：为读者 ', v_reader2, ' ', v_rname,
-                    ' 顺延分配单册 ', v_bc2, '，保留至 ', v_due2));
-      END LOOP;
-    END LOOP;
-    CLOSE cur_isbn;
-  END IF;
-
-  DROP TEMPORARY TABLE IF EXISTS tmp_released;
-
+  OPEN expired;
+  release_loop: LOOP
+    FETCH expired INTO v_rv, v_copy, v_isbn;
+    IF v_done THEN LEAVE release_loop; END IF;
+    UPDATE reservation SET status='EXPIRED' WHERE reserve_id=v_rv;
+    UPDATE book_copy SET status='ON_SHELF' WHERE copy_id=v_copy AND status='RESERVED';
+    IF ROW_COUNT()=1 THEN
+      CALL sp_assign_reservations(v_isbn, v_copy, p_operator, v_count);
+    END IF;
+    SET v_total = v_total + 1;
+  END LOOP;
+  CLOSE expired;
   IF v_total = 0 THEN
     SET p_msg = '当前没有超期未取的预约，无需释放';
   ELSE
@@ -4068,3 +4013,140 @@ SELECT '10_borrow.sql 执行完成' AS 说明,
        (SELECT COUNT(*) FROM v_borrow_detail) AS 借阅明细数,
        (SELECT COUNT(*) FROM reservation WHERE status IN ('WAITING','NOTIFIED')) AS 有效预约数,
        (SELECT COUNT(*) FROM book_copy WHERE status = 'RESERVED') AS 预约保留单册数;
+
+
+-- =============================================================
+-- >>>>> 文件：11_return.sql —— 流通管理：归还与原单缴费
+-- =============================================================
+
+-- 归还与缴费登记。沿用 libdb 的借阅、馆藏、处罚规则及罚款单，旧演示罚款均为逾期。
+USE libdb;
+SET NAMES utf8mb4;
+
+DROP PROCEDURE IF EXISTS tmp_return_columns;
+DELIMITER $$
+CREATE PROCEDURE tmp_return_columns()
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE()
+                 AND table_name='fine' AND column_name='violation') THEN
+    IF EXISTS (SELECT 1 FROM fine WHERE borrow_id IS NOT NULL GROUP BY borrow_id HAVING COUNT(*)>1) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='同一借阅已有多张旧罚款单，请先核对账目后再升级';
+    END IF;
+    ALTER TABLE fine
+      ADD violation ENUM('逾期','损坏','丢失') NOT NULL DEFAULT '逾期',
+      ADD pay_method ENUM('现金','扫码','校园卡') NULL,
+      ADD paid_at DATETIME NULL,
+      ADD operator_id INT NULL,
+      ADD CONSTRAINT fk_fine_operator FOREIGN KEY (operator_id) REFERENCES sys_user(user_id),
+      ADD UNIQUE KEY uk_fine_borrow_type (borrow_id, violation);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE()
+                 AND table_name='borrow_record' AND column_name='return_condition') THEN
+    ALTER TABLE borrow_record
+      MODIFY book_title VARCHAR(200) NOT NULL COMMENT '借出时题名',
+      ADD return_condition ENUM('完好','损坏','丢失') NULL;
+  END IF;
+END$$
+DELIMITER ;
+CALL tmp_return_columns();
+DROP PROCEDURE tmp_return_columns;
+
+DROP PROCEDURE IF EXISTS sp_return_book;
+DROP PROCEDURE IF EXISTS sp_pay_fine;
+DELIMITER $$
+CREATE PROCEDURE sp_return_book(
+  IN p_borrow_id BIGINT, IN p_barcode VARCHAR(30), IN p_condition VARCHAR(10),
+  IN p_operator INT, OUT p_msg VARCHAR(200)
+)
+BEGIN
+  DECLARE v_reader VARCHAR(20);
+  DECLARE v_type INT;
+  DECLARE v_due DATE;
+  DECLARE v_price DECIMAL(10,2);
+  DECLARE v_amount DECIMAL(10,2) DEFAULT 0;
+  DECLARE v_paid VARCHAR(10);
+  DECLARE v_status VARCHAR(20);
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+  IF p_condition IS NULL OR p_condition NOT IN ('完好','损坏','丢失') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='请选择图书完整性检查结果';
+  END IF;
+  -- 流水和条码同时匹配，防止旧表单误还同一册的下一笔借阅。
+  SELECT b.reader_id, r.type_id, b.due_date, t.price INTO v_reader, v_type, v_due, v_price
+    FROM borrow_record b JOIN reader r ON r.reader_id=b.reader_id
+    JOIN book_copy c ON c.barcode=b.barcode JOIN book_title t ON t.isbn=c.isbn
+   WHERE b.borrow_id=p_borrow_id AND b.barcode=p_barcode AND b.status IN ('借出','逾期')
+     AND b.return_date IS NULL AND c.status='BORROWED' FOR UPDATE;
+  IF v_reader IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='未找到匹配的在借记录，请重新扫描条码';
+  END IF;
+
+  -- 已开单按原单结清。跨天办理时已缴单不再计费，赔偿单不抵扣逾期款。
+  SELECT status INTO v_paid FROM fine
+   WHERE borrow_id=p_borrow_id AND violation='逾期' FOR UPDATE;
+  IF v_paid IS NULL AND v_due<CURDATE() THEN
+    SET v_amount=fn_calc_penalty(v_type, '逾期', DATEDIFF(CURDATE(),v_due), v_price);
+    IF v_amount>0 THEN
+      INSERT INTO fine(reader_id,borrow_id,amount,violation) VALUES(v_reader,p_borrow_id,v_amount,'逾期');
+      CALL sp_log_operation(p_operator,'流通.逾期开单','fine',LAST_INSERT_ID(),'SUCCESS',
+                            CONCAT('借阅 ',p_borrow_id,'，应缴 ',v_amount,' 元'));
+      SET v_paid='未缴';
+    END IF;
+  END IF;
+  IF v_paid='未缴' THEN
+    -- 只保留待缴单，不改变借阅和单册状态。
+    COMMIT;
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='该笔借阅有未缴逾期罚款，请登记缴费后再确认归还';
+  END IF;
+
+  SET v_status=CASE p_condition WHEN '完好' THEN 'PENDING_STORAGE'
+                              WHEN '损坏' THEN 'PENDING_REPAIR' ELSE 'LOST' END;
+  IF p_condition<>'完好' THEN
+    SET v_amount=fn_calc_penalty(v_type,p_condition,1,v_price);
+    IF v_amount>0 THEN
+      INSERT INTO fine(reader_id,borrow_id,amount,violation)
+      VALUES(v_reader,p_borrow_id,v_amount,p_condition);
+    END IF;
+  END IF;
+  UPDATE borrow_record SET status='已还', return_date=CURDATE(), return_condition=p_condition
+   WHERE borrow_id=p_borrow_id;
+  UPDATE book_copy SET status=v_status, shelf_id=NULL WHERE barcode=p_barcode;
+  SET p_msg=CONCAT('还书成功，', CASE p_condition WHEN '完好' THEN '待入库'
+                     WHEN '损坏' THEN '待修复' ELSE '已登记丢失' END,
+                     IF(v_amount>0, CONCAT('，待缴赔偿 ',v_amount,' 元'),''));
+  CALL sp_log_operation(p_operator,'流通.还书','borrow_record',p_borrow_id,'SUCCESS',CONCAT(p_barcode,' ',p_msg));
+  COMMIT;
+END$$
+
+CREATE PROCEDURE sp_pay_fine(
+  IN p_fine_id BIGINT, IN p_method VARCHAR(10), IN p_operator INT, OUT p_msg VARCHAR(200)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  IF p_method IS NULL OR p_method NOT IN ('现金','扫码','校园卡') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='缴费方式无效';
+  END IF;
+  UPDATE fine SET paid_amount=amount, status='已缴', pay_method=p_method,
+                  paid_at=NOW(), operator_id=p_operator
+   WHERE fine_id=p_fine_id AND status='未缴';
+  IF ROW_COUNT()<>1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='罚款单不存在或已缴清，不能重复登记';
+  END IF;
+  CALL sp_log_operation(p_operator,'流通.缴费','fine',p_fine_id,'SUCCESS',CONCAT('结清方式 ',p_method));
+  COMMIT;
+  SET p_msg='登记缴费成功，原罚款单已结清';
+END$$
+DELIMITER ;
+
+GRANT EXECUTE ON PROCEDURE libdb.sp_return_book TO 'r_reader_clerk';
+GRANT EXECUTE ON PROCEDURE libdb.sp_pay_fine TO 'r_reader_clerk';

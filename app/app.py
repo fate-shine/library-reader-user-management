@@ -20,7 +20,7 @@ from inventory_report import (build_category_tree, descendants, isbn13_valid,
                               normalize_isbn, stock_rate_rows, with_share)
 
 app = Flask(__name__)
-app.secret_key = "libmgmt-reader-user-2026"
+app.secret_key = os.environ.get("LIBDB_SECRET_KEY") or os.urandom(32)
 app.jinja_env.trim_blocks = True
 app.jinja_env.lstrip_blocks = True
 
@@ -215,9 +215,12 @@ def login():
         pwd = request.form.get("password", "")
         ip = request.remote_addr or "-"
         u = one("SELECT * FROM sys_user WHERE login_name=%s", (account,))
-        # 支持用"绑定的借书证号"登录
         if not u and account:
-            card = one("SELECT user_id FROM library_card WHERE card_no=%s AND status='正常'", (account,))
+            u = one("SELECT * FROM sys_user WHERE campus_uid=%s", (account,))
+        # 借书证登录与流通使用相同的有效期边界。
+        if not u and account:
+            card = one("""SELECT user_id FROM library_card WHERE card_no=%s AND status='正常'
+                           AND (expire_date IS NULL OR expire_date>=CURDATE())""", (account,))
             if card:
                 u = one("SELECT * FROM sys_user WHERE user_id=%s", (card["user_id"],))
         if not u:
@@ -239,7 +242,7 @@ def login():
             session.clear()
             session["uid"] = u["user_id"]
             nxt = request.args.get("next") or request.form.get("next")
-            return redirect(nxt if nxt and nxt.startswith("/") else url_for("dashboard"))
+            return redirect(nxt if nxt and nxt.startswith("/") and not nxt.startswith(("//", "/\\")) else url_for("dashboard"))
     return render_template("login.html")
 
 
@@ -278,6 +281,10 @@ def change_password():
 @login_required
 def dashboard():
     if not is_staff():
+        if "borrow:lend" in g.perms:
+            return redirect(url_for("borrow_lend"))
+        if "stock:manage" in g.perms and "book:view" in g.perms:
+            return redirect(url_for("catalog_search"))
         return redirect(url_for("me"))
     stats = one("""
         SELECT
@@ -674,6 +681,7 @@ def reader_edit(rid):
 def reader_deregister(rid):
     ok, res = call_proc("sp_deregister_reader", (rid, g.user["login_name"]), ("msg",))
     msg = res.get("msg") or res.get("error", "操作失败")
+    ok = ok and msg.startswith("注销成功")
     log_op("读者.注销", "reader", rid, msg, "SUCCESS" if ok else "FAIL")
     flash(msg, "success" if ok else "error")
     return redirect(url_for("reader_detail", rid=rid))
@@ -698,6 +706,7 @@ def reader_change_type(rid):
 def reader_reissue(rid):
     ok, res = call_proc("sp_reissue_card", (rid, g.user["login_name"]), ("new_card", "msg"))
     msg = res.get("msg") or res.get("error", "操作失败")
+    ok = ok and bool(res.get("new_card"))
     log_op("借书证.补办", "library_card", rid, "新证 %s：%s" % (res.get("new_card") or "-", msg), "SUCCESS" if ok else "FAIL")
     flash(msg, "success" if ok else "error")
     return redirect(url_for("reader_detail", rid=rid))
@@ -737,6 +746,10 @@ def reader_del_tag(rid, tid):
 # --------------------------------------------------------------------------
 # 借书证
 # --------------------------------------------------------------------------
+def _manage_cards():
+    return any(code in g.perms for code in ("card:issue", "card:report_lost", "card:reissue"))
+
+
 @app.route("/cards")
 @perm_required("card:view")
 def cards():
@@ -744,6 +757,9 @@ def cards():
     kw = request.args.get("kw", "").strip()
     sql = "SELECT * FROM v_card_status WHERE 1=1"
     args = []
+    if not _manage_cards():
+        sql += " AND user_id=%s"
+        args.append(g.user["user_id"])
     if status:
         sql += " AND status=%s"
         args.append(status)
@@ -780,7 +796,11 @@ def card_unreport(card_no):
 @app.route("/cards/log")
 @perm_required("card:view")
 def card_log():
-    rows = q("SELECT * FROM v_card_event_log ORDER BY event_id DESC LIMIT 100")
+    if _manage_cards():
+        rows = q("SELECT * FROM v_card_event_log ORDER BY event_id DESC LIMIT 100")
+    else:
+        rows = q("""SELECT * FROM v_card_event_log WHERE reader_id=%s
+                    ORDER BY event_id DESC LIMIT 100""", (_my_reader_id(),))
     return render_template("card_log.html", rows=rows)
 
 
@@ -949,6 +969,7 @@ def tag_delete(tid):
 @app.route("/profiles")
 @perm_required("profile:view")
 def profiles():
+    can_view_all = "profile:refresh" in g.perms or "tag:assign" in g.perms
     rows = q("""SELECT r.reader_id, r.reader_name, r.dept, rt.type_name,
                        p.borrow_total, p.year_borrow, p.prefer_category, p.avg_days, p.late_count, p.profile_text,
                        IFNULL((SELECT GROUP_CONCAT(t.tag_name ORDER BY t.tag_id SEPARATOR '、')
@@ -958,7 +979,8 @@ def profiles():
                   JOIN reader_type rt ON rt.type_id = r.type_id
                   LEFT JOIN reader_profile p ON p.reader_id = r.reader_id
                  WHERE r.status = '正常'
-                 ORDER BY r.reader_id""")
+                   AND (%s OR r.user_id=%s)
+                 ORDER BY r.reader_id""", (can_view_all, g.user["user_id"]))
     return render_template("profiles.html", rows=rows)
 
 
@@ -1104,6 +1126,8 @@ def catalog_category_delete(code):
 @app.route("/catalog/books")
 @perm_required("book:view")
 def catalog_books():
+    if not any(code in g.perms for code in ("book:manage", "catalog:manage", "stock:manage")):
+        abort(403)
     kw = request.args.get("kw", "").strip()
     cat = request.args.get("category", "").strip()
     cats = _all_categories()
@@ -1189,6 +1213,15 @@ def catalog_book_edit(isbn):
     return render_template("catalog_book_form.html", mode="edit", book=book, cats=cats)
 
 
+def _visible_reservations(field, value):
+    # 书目和单册对读者开放，排队记录仍按当前账号隔离。
+    can_view_all = "stock:manage" in g.perms or "borrow:reserve" in g.perms
+    return q(f"""SELECT * FROM v_reservation_detail WHERE {field}=%s
+                 AND (%s OR reader_id=%s)
+                 ORDER BY FIELD(status,'WAITING','NOTIFIED','PICKED','EXPIRED','CANCELLED'),
+                          priority, reserve_id""", (value, can_view_all, None if can_view_all else _my_reader_id()))
+
+
 @app.route("/catalog/books/<isbn>")
 @perm_required("book:view")
 def catalog_book_detail(isbn):
@@ -1196,9 +1229,7 @@ def catalog_book_detail(isbn):
     if not book:
         abort(404)
     copies = q("SELECT * FROM v_book_copy_detail WHERE isbn=%s ORDER BY copy_id", (isbn,))
-    reservations = q("""SELECT rv.* FROM v_reservation_detail rv
-                         WHERE rv.isbn=%s ORDER BY FIELD(rv.status,'WAITING','NOTIFIED','PICKED','EXPIRED','CANCELLED'),
-                                  rv.priority, rv.reserve_id""", (isbn,))
+    reservations = _visible_reservations("isbn", isbn)
     return render_template("catalog_book_detail.html", book=book, copies=copies, reservations=reservations)
 
 
@@ -1251,7 +1282,7 @@ def catalog_copy_detail(barcode):
     if not cp:
         abort(404)
     moves = q("SELECT * FROM v_copy_movement_log WHERE barcode=%s ORDER BY move_date DESC, move_id DESC", (barcode,))
-    holds = q("SELECT * FROM v_reservation_detail WHERE copy_id=%s ORDER BY reserve_id DESC", (cp["copy_id"],))
+    holds = _visible_reservations("copy_id", cp["copy_id"])
     return render_template("catalog_copy_detail.html", cp=cp, moves=moves, holds=holds)
 
 
@@ -1375,11 +1406,11 @@ def catalog_reservations():
     notify_list = q("""SELECT b.isbn, b.title, b.category_code,
                               IFNULL(SUM(rv.status = 'WAITING'), 0) AS waiting,
                               IFNULL(SUM(rv.status = 'NOTIFIED'), 0) AS notified,
-                              IFNULL(SUM(rv.status = 'WAITING' AND rd.status = '正常'), 0) AS can_notify,
+                              IFNULL(SUM(rv.status = 'WAITING' AND rd.block_reason IS NULL), 0) AS can_notify,
                               (SELECT COUNT(*) FROM book_copy cp WHERE cp.isbn = b.isbn AND cp.status = 'ON_SHELF') AS on_shelf
                          FROM reservation rv
                          JOIN book_title b ON b.isbn = rv.isbn
-                         JOIN reader rd ON rd.reader_id = rv.reader_id
+                         JOIN v_circulation_eligibility rd ON rd.reader_id = rv.reader_id
                         GROUP BY b.isbn, b.title, b.category_code
                        HAVING waiting > 0
                         ORDER BY can_notify DESC, waiting DESC, b.isbn""")
@@ -1635,6 +1666,14 @@ def _my_reader_id():
     return r["reader_id"] if r else None
 
 
+def _self_service_reader():
+    """只有拥有读者查询权限且实际绑定读者的账号才可自助流通。"""
+    rid = _my_reader_id() if "reader:view" in g.perms else None
+    if not rid:
+        abort(403)
+    return rid
+
+
 def _csv_response(filename, headers, rows):
     """生成带 UTF-8 BOM 的 CSV 下载响应（Excel 直接打开中文不乱码）。"""
     buf = io.StringIO()
@@ -1655,18 +1694,29 @@ def inject_borrow_globals():
 # --------------------------------------------------------------------------
 # 借阅办理工作台（馆员）：读者身份验证 + 扫描馆藏 + 借书/续借
 # --------------------------------------------------------------------------
+def _circulation_proc(name, args, outputs, action, table, key):
+    # 成功日志已在业务事务内写入，Flask 只补记未成功的操作。
+    ok, result = run_proc(name, (*args, g.user["user_id"]), outputs)
+    if not ok:
+        log_op(action, table, key, result.get("error"), "FAIL")
+    return ok
+
+
 @app.route("/borrow/lend", methods=["GET", "POST"])
 @perm_required("borrow:lend")
 def borrow_lend():
-    reader_id = request.values.get("reader_id", "").strip()
-    barcode = request.values.get("barcode", "").strip()
+    form = request.form if request.method == "POST" else request.args
+    reader_id = form.get("reader_id", "").strip()
+    barcode = form.get("barcode", "").strip()
     reader_info = copy_info = None
     holding = []
     if reader_id:
-        reader_info = one("SELECT * FROM v_reader_borrow_check WHERE reader_id=%s", (reader_id,))
+        reader_info = one("""SELECT * FROM v_reader_borrow_check
+                             WHERE reader_id=%s OR card_no=%s""", (reader_id, reader_id))
         if not reader_info:
-            flash("未找到读者编号 %s" % reader_id, "error")
+            flash("未找到读者编号或借书证号 %s" % reader_id, "error")
         else:
+            reader_id = reader_info["reader_id"]
             holding = q("""SELECT * FROM v_borrow_detail
                             WHERE reader_id=%s AND status IN ('借出','逾期')
                             ORDER BY due_date, borrow_id""", (reader_id,))
@@ -1676,25 +1726,13 @@ def borrow_lend():
             flash("未找到馆藏条码 %s" % barcode, "error")
 
     if request.method == "POST":
-        rid = request.form.get("reader_id", "").strip()
-        bc = request.form.get("barcode", "").strip()
-        if not rid or not bc:
-            flash("请先输入读者编号与馆藏条码", "error")
-        else:
-            ok, res = call_proc("sp_borrow_book", (rid, bc, g.user["user_id"]), ("borrow_id", "msg"))
-            msg = res.get("msg") or res.get("error", "借书失败")
-            log_op("流通.借书", "borrow_record", bc, msg, "SUCCESS" if ok else "FAIL")
-            flash(msg, "success" if ok else "error")
+        if not reader_id or not barcode:
+            flash("请先输入读者编号或证号与馆藏条码", "error")
+        elif reader_info and copy_info:
+            ok = _circulation_proc("sp_borrow_book", (reader_id, barcode), ("borrow_id", "msg"),
+                                   "流通.借书", "borrow_record", barcode)
             if ok:
-                return redirect(url_for("borrow_lend", reader_id=rid))
-            # 失败时回显以便核对
-            reader_id, barcode = rid, bc
-            reader_info = one("SELECT * FROM v_reader_borrow_check WHERE reader_id=%s", (rid,))
-            copy_info = one("SELECT * FROM v_book_copy_detail WHERE barcode=%s", (bc,))
-            if reader_info:
-                holding = q("""SELECT * FROM v_borrow_detail
-                                WHERE reader_id=%s AND status IN ('借出','逾期')
-                                ORDER BY due_date, borrow_id""", (rid,))
+                return redirect(url_for("borrow_lend", reader_id=reader_id))
 
     recent = q("""SELECT * FROM v_borrow_detail
                    WHERE status IN ('借出','逾期') ORDER BY borrow_id DESC LIMIT 20""")
@@ -1710,11 +1748,65 @@ def borrow_renew():
     except (TypeError, ValueError):
         flash("借阅记录编号无效", "error")
         return redirect(url_for("borrow_lend"))
-    ok, res = call_proc("sp_renew_book", (bid, g.user["user_id"]), ("msg",))
-    msg = res.get("msg") or res.get("error", "续借失败")
-    log_op("流通.续借", "borrow_record", bid, msg, "SUCCESS" if ok else "FAIL")
-    flash(msg, "success" if ok else "error")
-    return redirect(request.referrer or url_for("borrow_lend"))
+    _circulation_proc("sp_renew_book", (bid,), ("msg",), "流通.续借", "borrow_record", bid)
+    return redirect(url_for("borrow_lend", reader_id=request.form.get("reader_id", "")))
+
+
+# --------------------------------------------------------------------------
+# 扫码归还与原单缴费登记
+# --------------------------------------------------------------------------
+@app.route("/borrow/return", methods=["GET", "POST"])
+@perm_required("borrow:return")
+def borrow_return():
+    form = request.form if request.method == "POST" else request.args
+    barcode = form.get("barcode", "").strip()
+    if request.method == "POST":
+        bid = form.get("borrow_id", type=int)
+        condition = form.get("condition")
+        if not bid or not barcode or condition not in ("完好", "损坏", "丢失"):
+            flash("请重新核对在借记录和完整性检查结果", "error")
+        else:
+            _circulation_proc("sp_return_book", (bid, barcode, condition), ("msg",),
+                              "流通.还书", "borrow_record", bid)
+        return redirect(url_for("borrow_return", barcode=barcode))
+
+    loan = last_damage = None
+    if barcode:
+        loan = one("""SELECT b.*, c.status AS copy_status, c.price,
+                             f.fine_id, f.status AS fine_status, f.amount-f.paid_amount AS balance,
+                             IF(b.overdue_days>0, fn_calc_penalty(r.type_id,'逾期',b.overdue_days,c.price),0) AS estimate
+                        FROM v_borrow_detail b JOIN reader r ON r.reader_id=b.reader_id
+                        JOIN v_book_copy_detail c ON c.barcode=b.barcode
+                        LEFT JOIN fine f ON f.borrow_id=b.borrow_id AND f.violation='逾期'
+                       WHERE b.barcode=%s ORDER BY b.borrow_id DESC LIMIT 1""", (barcode,))
+        last_damage = one("""SELECT return_date FROM borrow_record WHERE barcode=%s
+                              AND return_condition='损坏' ORDER BY borrow_id DESC LIMIT 1""", (barcode,))
+    return render_template("borrow_return.html", barcode=barcode, loan=loan, last_damage=last_damage)
+
+
+@app.route("/borrow/fines")
+@perm_required("fine:manage")
+def borrow_fines():
+    kw = request.args.get("kw", "").strip()
+    sql = """SELECT f.*, r.reader_name, b.barcode, b.status AS loan_status, u.real_name
+               FROM fine f JOIN reader r ON r.reader_id=f.reader_id
+               LEFT JOIN borrow_record b ON b.borrow_id=f.borrow_id
+               LEFT JOIN sys_user u ON u.user_id=f.operator_id"""
+    if kw:
+        sql += " WHERE f.reader_id=%s OR r.reader_name=%s OR b.barcode=%s"
+    rows = q(sql + " ORDER BY f.status, f.fine_id DESC", (kw, kw, kw) if kw else ())
+    return render_template("borrow_fines.html", rows=rows, kw=kw)
+
+
+@app.route("/borrow/fines/<int:fid>/pay", methods=["POST"])
+@perm_required("fine:manage")
+def borrow_pay(fid):
+    method = request.form.get("pay_method")
+    if method in ("现金", "扫码", "校园卡"):
+        _circulation_proc("sp_pay_fine", (fid, method), ("msg",), "流通.缴费", "fine", fid)
+    else:
+        flash("请选择有效的缴费方式", "error")
+    return redirect(url_for("borrow_fines", kw=request.form.get("kw", "")))
 
 
 # --------------------------------------------------------------------------
@@ -1724,7 +1816,7 @@ def borrow_renew():
 @login_required
 def borrow_reserve():
     is_staff = "borrow:reserve" in g.perms
-    my_reader = _my_reader_id()
+    my_reader = None if is_staff else _self_service_reader()
     status = request.args.get("status", "").strip()
     kw = request.args.get("kw", "").strip()
     sql = "SELECT * FROM v_reservation_detail WHERE 1=1"
@@ -1756,14 +1848,11 @@ def borrow_reserve_new():
     reader_id = request.form.get("reader_id", "").strip()
     isbn = request.form.get("isbn", "").strip()
     if not is_staff:
-        reader_id = _my_reader_id() or ""
+        reader_id = _self_service_reader()
     if not reader_id or not isbn:
         flash("请选择读者与书目", "error")
     else:
-        ok, res = call_proc("sp_reserve_add", (reader_id, isbn, g.user["user_id"]), ("msg",))
-        msg = res.get("msg") or res.get("error", "预约失败")
-        log_op("流通.登记预约", "reservation", isbn, msg, "SUCCESS" if ok else "FAIL")
-        flash(msg, "success" if ok else "error")
+        _circulation_proc("sp_reserve_add", (reader_id, isbn), ("msg",), "流通.登记预约", "reservation", isbn)
     return redirect(url_for("borrow_reserve"))
 
 
@@ -1771,26 +1860,21 @@ def borrow_reserve_new():
 @login_required
 def borrow_reserve_cancel(rid):
     is_staff = "borrow:reserve" in g.perms
+    my_reader = None if is_staff else _self_service_reader()
     rv = one("SELECT reader_id FROM reservation WHERE reserve_id=%s", (rid,))
     if not rv:
         flash("预约单不存在", "error")
         return redirect(url_for("borrow_reserve"))
-    if not is_staff and rv["reader_id"] != (_my_reader_id() or ""):
+    if not is_staff and rv["reader_id"] != my_reader:
         abort(403)
-    ok, res = call_proc("sp_cancel_reservation", (rid, g.user["user_id"]), ("msg",))
-    msg = res.get("msg") or res.get("error", "取消失败")
-    log_op("流通.取消预约", "reservation", rid, msg, "SUCCESS" if ok else "FAIL")
-    flash(msg, "success" if ok else "error")
+    _circulation_proc("sp_cancel_reservation", (rid,), ("msg",), "流通.取消预约", "reservation", rid)
     return redirect(url_for("borrow_reserve"))
 
 
 @app.route("/borrow/reserve/release", methods=["POST"])
 @perm_required("borrow:reserve")
 def borrow_reserve_release():
-    ok, res = call_proc("sp_release_expired_reservations", (g.user["user_id"],), ("cnt", "msg"))
-    msg = res.get("msg") or res.get("error", "释放失败")
-    log_op("流通.释放过期预约", "reservation", None, msg, "SUCCESS" if ok else "FAIL")
-    flash(msg, "success" if ok else "error")
+    _circulation_proc("sp_release_expired_reservations", (), ("cnt", "msg"), "流通.释放过期预约", "reservation", None)
     return redirect(url_for("borrow_reserve"))
 
 
@@ -1801,24 +1885,29 @@ def _query_borrow_records():
     """按当前请求参数查询借阅记录；返回 (rows, 页面筛选条件)。
 
     权限隔离：非流通馆员（读者）一律强制追加 reader_id 条件，忽略传入的
-    kw / reader_id / status，防止越权查看他人借阅记录。
+    kw / reader_id / status / group，防止越权查看他人借阅记录。
     """
     is_staff = _circ_staff()
     kw = request.args.get("kw", "").strip()
     reader_id = request.args.get("reader_id", "").strip()
     status = request.args.get("status", "").strip()
+    group = request.args.get("group", "").strip()
     dfrom = request.args.get("date_from", "").strip()
     dto = request.args.get("date_to", "").strip()
     sql = "SELECT * FROM v_borrow_detail WHERE 1=1"
     args = []
     if not is_staff:
         sql += " AND reader_id=%s"
-        args.append(_my_reader_id() or "")
+        args.append(_self_service_reader())
+        kw = reader_id = status = group = ""
     else:
         if kw:
             like = "%" + kw + "%"
             sql += " AND (reader_name LIKE %s OR book_title LIKE %s OR barcode LIKE %s OR isbn LIKE %s)"
             args += [like, like, like, like]
+        if group:
+            sql += " AND (dept LIKE %s OR class_name LIKE %s OR type_name LIKE %s)"
+            args += ["%" + group + "%"] * 3
         if reader_id:
             sql += " AND reader_id=%s"
             args.append(reader_id)
@@ -1833,7 +1922,7 @@ def _query_borrow_records():
         args.append(dto)
     sql += " ORDER BY borrow_id DESC LIMIT 500"
     rows = q(sql, args)
-    return rows, dict(is_staff=is_staff, kw=kw, reader_id=reader_id, status=status,
+    return rows, dict(is_staff=is_staff, kw=kw, group=group, reader_id=reader_id, status=status,
                       dfrom=dfrom, dto=dto)
 
 
@@ -1864,7 +1953,7 @@ def borrow_records_csv():
 def _borrow_stats_data():
     """按当前登录身份取统计与借阅史数据；读者仅返回本人相关记录。"""
     is_staff = _circ_staff()
-    my_reader = _my_reader_id()
+    my_reader = None if is_staff else _self_service_reader()
     isbn = request.args.get("isbn", "").strip()
 
     if is_staff:
@@ -1873,10 +1962,12 @@ def _borrow_stats_data():
         reader_stat = q("""SELECT * FROM v_reader_borrow_stat
                             ORDER BY borrow_total DESC, reader_id LIMIT 50""")
     else:
-        book_stat = q("""SELECT * FROM v_book_borrow_stat b
-                          WHERE EXISTS (SELECT 1 FROM v_book_borrow_history h
-                                         WHERE h.isbn = b.isbn AND h.reader_id = %s)
-                          ORDER BY b.borrow_cnt DESC, b.isbn""", (my_reader,))
+        book_stat = q("""SELECT b.isbn, b.title, b.author, b.category_code, b.category_name,
+                                 COUNT(*) AS borrow_cnt, 1 AS reader_cnt
+                            FROM v_book_borrow_history h JOIN v_book_catalog b ON b.isbn=h.isbn
+                           WHERE h.reader_id=%s
+                           GROUP BY b.isbn, b.title, b.author, b.category_code, b.category_name
+                           ORDER BY borrow_cnt DESC, b.isbn""", (my_reader,))
         reader_stat = q("SELECT * FROM v_reader_borrow_stat WHERE reader_id=%s", (my_reader,))
 
     book_hist = []
@@ -1915,7 +2006,7 @@ def borrow_stats_books_csv():
 def borrow_stats_readers_csv():
     """导出读者借阅次数统计 CSV（读者仅导出本人一行）。"""
     ctx = _borrow_stats_data()
-    headers = ["读者编号", "读者姓名", "校区编号", "部门", "班级", "读者类别",
+    headers = ["读者编号", "读者姓名", "学号/工号", "部门", "班级", "读者类别",
                "累计借阅", "在借", "超期", "已还", "续借合计"]
     data = [(r["reader_id"], r["reader_name"], r["campus_no"], r["dept"], r["class_name"],
              r["type_name"], r["borrow_total"], r["holding_cnt"], r["overdue_cnt"],
@@ -1928,7 +2019,7 @@ def borrow_stats_readers_csv():
 def borrow_stats_history_csv():
     """导出指定 ISBN 的图书被借阅史 CSV（读者仅导出本人记录）。"""
     ctx = _borrow_stats_data()
-    headers = ["借阅号", "ISBN", "书名", "作者", "条码", "读者编号", "读者", "校区编号",
+    headers = ["借阅号", "ISBN", "书名", "作者", "条码", "读者编号", "读者", "学号/工号",
                "借出日期", "应还日期", "实还日期", "续借次数", "状态"]
     data = [(h["borrow_id"], h["isbn"], h["title"], h["author"] or "", h["barcode"],
              h["reader_id"], h["reader_name"], h["campus_no"], h["borrow_date"],

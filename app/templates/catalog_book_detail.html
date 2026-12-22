@@ -2,7 +2,7 @@
 {% block title %}{{ book.title }}{% endblock %}
 {% block body %}
 <h2 class="page-title">{{ book.title }}</h2>
-<div class="sub"><a href="{{ url_for('catalog_books') }}">← 返回书目列表</a> · ISBN <span class="mono">{{ book.isbn }}</span> · {{ book.category_code }} {{ book.category_name }}</div>
+<div class="sub"><a href="{{ url_for('catalog_search') }}">← 返回馆藏检索</a> · ISBN <span class="mono">{{ book.isbn }}</span> · {{ book.category_code }} {{ book.category_name }}</div>
 
 <div class="grid g2">
   <div class="card">
@@ -67,7 +67,7 @@
 </div>
 
 <div class="card" style="padding:0; overflow:auto;">
-  <div style="padding:14px 18px 0"><h3>预约排队（{{ reservations|length }} 条）</h3></div>
+  <div style="padding:14px 18px 0"><h3>{{ "预约排队" if "stock:manage" in g.perms or "borrow:reserve" in g.perms else "我的预约" }}（{{ reservations|length }} 条）</h3></div>
   <table class="tbl">
     <tr><th>预约号</th><th>读者</th><th>申请日期</th><th>优先级</th><th>状态</th><th>分配单册</th><th>取书截止</th></tr>
     {% for rv in reservations %}

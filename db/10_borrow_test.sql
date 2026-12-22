@@ -103,9 +103,10 @@ SELECT 'T12a 预约排队顺位' AS 用例, @msg12a AS 结果;
 CALL sp_reserve_add('R20260009', '9787506001915', @op, @msg12b);
 SELECT 'T12b 重复预约拦截' AS 用例, @msg12b AS 结果;
 
-CALL sp_reserve_add('R20260008', '9787040001105', @op, @msg12c);
-CALL sp_reserve_add('R20260008', '9787302000716', @op, @msg12d);
-CALL sp_reserve_add('R20260008', '9787040032109', @op, @msg12e);
+-- 使用持有效证的本科生，避免先被补办中证件拦截。
+CALL sp_reserve_add('R20260010', '9787040001105', @op, @msg12c);
+CALL sp_reserve_add('R20260010', '9787302000716', @op, @msg12d);
+CALL sp_reserve_add('R20260010', '9787040032109', @op, @msg12e);
 SELECT 'T12c 预约上限拦截' AS 用例, @msg12c AS 第1本, @msg12d AS 第2本, @msg12e AS 第3本;
 
 -- ---------------------------------------------------------------

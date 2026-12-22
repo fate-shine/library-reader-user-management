@@ -6,7 +6,10 @@
   .sidebar, .topbar, .filter, .no-print, .pager .no-print { display: none !important; }
   .main { margin: 0 !important; }
   .content { padding: 0 !important; }
-  .card { border: none !important; break-inside: avoid; }
+  .card { border: none !important; overflow: visible !important; }
+  table.tbl { font-size: 10px; overflow-wrap: anywhere; }
+  table.tbl th, table.tbl td { padding: 4px 3px; }
+  table.tbl tr { break-inside: avoid; }
 }
 </style>
 <h2 class="page-title">借阅记录综合查询</h2>
@@ -16,6 +19,7 @@
   {% if is_staff %}
   <input type="text" name="kw" value="{{ kw }}" placeholder="读者姓名 / 书名 / 条码 / ISBN" style="width:220px">
   <input type="text" name="reader_id" value="{{ reader_id }}" placeholder="读者编号精确匹配" style="width:170px">
+  <input type="text" name="group" value="{{ group }}" placeholder="读者类别 / 部门 / 班级">
   <select name="status">
     <option value="">全部状态</option>
     {% for s in ['借出','已还','逾期'] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
@@ -26,7 +30,7 @@
   <button class="btn btn-primary" type="submit">查询</button>
   <a class="btn" href="{{ url_for('borrow_records') }}">重置</a>
   <button class="btn" type="button" onclick="window.print()">打印</button>
-  <a class="btn no-print" href="{{ url_for('borrow_records_csv', kw=kw, reader_id=reader_id, status=status, date_from=dfrom, date_to=dto) }}">导出 CSV</a>
+  <a class="btn no-print" href="{{ url_for('borrow_records_csv', kw=kw, group=group, reader_id=reader_id, status=status, date_from=dfrom, date_to=dto) }}">导出 CSV</a>
 </form>
 
 <div class="card" style="padding:0; overflow:auto">

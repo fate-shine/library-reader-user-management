@@ -6,6 +6,7 @@
 （CP-2026-000012~000015 留给本测试登记、D-03-1 容量 2 用于满架校验）。
 """
 import os
+from datetime import date
 import sys
 import urllib.parse
 import urllib.request
@@ -77,7 +78,7 @@ def main():
         ("/catalog/copies/CP-2026-000001", ["单册档案", "架位变动与状态流转档案"]),
         ("/catalog/areas", ["分区与书架", "D-03-1"]),
         ("/catalog/reservations", ["预约到书通知", "陈思远"]),
-        ("/catalog/search", ["馆藏检索", "红楼梦"]),
+        ("/catalog/search?" + urllib.parse.urlencode({"kw": "红楼梦"}), ["馆藏检索", "红楼梦"]),
         ("/catalog/search?" + urllib.parse.urlencode({"kw": "活着"}), ["活着", "在架"]),
         ("/catalog/search?" + urllib.parse.urlencode({"category": "TP", "available": "1"}), ["馆藏检索", "在架"]),
         ("/reports/stock", ["馆藏统计与流通率", "conic-gradient", "近 30 天热门借阅分类排行", "不同区", "无基数"]),
@@ -122,11 +123,14 @@ def main():
     code, html = s.post("/catalog/books/%s/copies" % ISBN, {"count": "25", "remark": "超限"})
     check("单次登记 25 册被拒绝", "1~20" in html, flash_of(html))
     code, html = s.post("/catalog/books/%s/copies" % ISBN, {"count": "4", "remark": "功能测试"})
-    ok = all(bc in html for bc in ["CP-2026-000012", "CP-2026-000013", "CP-2026-000014", "CP-2026-000015"])
-    check("登记 4 册并自动分配馆藏号 CP-2026-000012~15", ok and "已登记 4 册" in html, flash_of(html))
+    year = date.today().year
+    first = 12 if year == 2026 else 1
+    codes = [f"CP-{year}-{seq:06d}" for seq in range(first, first + 4)]
+    ok = all(bc in html for bc in codes)
+    check("登记 4 册并自动分配当年馆藏号", ok and "已登记 4 册" in html, flash_of(html))
 
     # ---------- 5. 上架 / 满架 / 移架 / 下架 / 注销 ----------
-    B12, B13, B14, B15 = "CP-2026-000012", "CP-2026-000013", "CP-2026-000014", "CP-2026-000015"
+    B12, B13, B14, B15 = codes
     code, html = s.post("/catalog/copies/%s/put-on" % B12, {"shelf_code": "D-03-1"})
     check("待入库单册直接上架被拒绝", "尚未确认入库" in html, flash_of(html))
     for b in (B12, B13, B14, B15):

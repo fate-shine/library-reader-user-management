@@ -183,6 +183,9 @@ BEGIN
     IF v_unreturned > 0 THEN
       SET p_msg = CONCAT('尚有 ', v_unreturned, ' 册图书未归还，不能注销');
       ROLLBACK;
+    ELSEIF EXISTS (SELECT 1 FROM fine WHERE reader_id=p_reader_id AND status='未缴') THEN
+      SET p_msg = '尚有未缴罚款，请缴清后再注销';
+      ROLLBACK;
     ELSE
       SET @app_user = p_operator;
       UPDATE reader SET status = '注销' WHERE reader_id = p_reader_id;
@@ -492,19 +495,19 @@ BEGIN
 
     SELECT COUNT(*),
            IFNULL(SUM(b.borrow_date >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)), 0),
-           IFNULL(SUM(b.status = '逾期' OR (b.return_date IS NOT NULL AND b.return_date > b.due_date)), 0),
+           IFNULL(SUM(b.status = '逾期' OR COALESCE(b.return_date, CURDATE()) > b.due_date), 0),
            ROUND(AVG(CASE WHEN b.return_date IS NOT NULL THEN DATEDIFF(b.return_date, b.borrow_date) END), 1)
       INTO v_total, v_year, v_late, v_avg
       FROM borrow_record b
      WHERE b.reader_id = p_reader_id;
 
-    SELECT b.category_code, c.category_name
+    SELECT LEFT(b.category_code, 1), c.category_name
       INTO v_cat, v_catname
       FROM borrow_record b
-      LEFT JOIN book_category c ON c.category_code = b.category_code
+      LEFT JOIN book_category c ON c.category_code = LEFT(b.category_code, 1)
      WHERE b.reader_id = p_reader_id AND b.category_code IS NOT NULL
-     GROUP BY b.category_code, c.category_name
-     ORDER BY COUNT(*) DESC, b.category_code
+     GROUP BY LEFT(b.category_code, 1), c.category_name
+     ORDER BY COUNT(*) DESC, LEFT(b.category_code, 1)
      LIMIT 1;
 
     SET v_text = CONCAT(v_name, '（', v_type, '，', IFNULL(v_dept, '未填写单位'), '）：累计借阅 ', v_total,
@@ -533,7 +536,7 @@ BEGIN
       INSERT IGNORE INTO reader_tag (reader_id, tag_id, source, tagged_by) VALUES (p_reader_id, 7, '自动', 'system');
     END IF;
 
-    IF v_cat = 'H' OR (SELECT COUNT(*) FROM borrow_record b WHERE b.reader_id = p_reader_id AND b.category_code = 'H') >= 2 THEN
+    IF v_cat = 'H' OR (SELECT COUNT(*) FROM borrow_record b WHERE b.reader_id = p_reader_id AND LEFT(b.category_code, 1) = 'H') >= 2 THEN
       INSERT IGNORE INTO reader_tag (reader_id, tag_id, source, tagged_by) VALUES (p_reader_id, 3, '自动', 'system');
     END IF;
 
